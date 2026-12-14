@@ -422,7 +422,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Up);
         QTRY_COMPARE(w.backend.bands().at(2).toMap().value("gain").toDouble(), before + 0.5);
         // Only the selected band changed.
-        QCOMPARE(w.backend.bands().at(0).toMap().value("gain").toDouble(), 2.0);
+        QCOMPARE(w.backend.bands().at(0).toMap().value("gain").toDouble(), 3.0);
         QCOMPARE(window->property("selected").toInt(), 2);
 
         // M toggles mute.

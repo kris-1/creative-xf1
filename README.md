@@ -3,7 +3,16 @@
 Controls the DSP of a Creative XF1 speaker from the Omarchy desktop: the 10-band
 parametric equalizer with a live frequency-response graph, presets, volume and
 mute, and the speaker's desktop mode. It follows the Omarchy theme (light or
-dark), its rounding and its language, and works over USB or Bluetooth.
+dark), its rounding and its language, and works over USB or Bluetooth. On other
+desktops it runs too, with a dark palette of its own.
+
+![The equalizer with the "Warm" preset, band 6 selected](docs/img/screenshot.png)
+
+## Install
+
+- Arch Linux (AUR): `yay -S creative-xf1` (release) or `yay -S creative-xf1-git`
+  (latest commit). The package installs the udev rule for USB access.
+- From source: see *Building* below.
 
 ## Using it
 
@@ -48,7 +57,8 @@ unzip -j -o your.apk 'assets/flutter_assets/assets/eqpreset/generalPEQ/*.json' \
   -d ~/.local/share/creative-xf1/presets
 ```
 
-You can also write your own files in the same format.
+You can also write your own files in the same format: `presets/` in this
+repository has a few made-up ones to start from (copy them into the folder).
 
 ## USB permission
 
@@ -75,6 +85,11 @@ cmake --install build --prefix ~/.local   # adds it to the app launcher
 
 Needs Qt 6 (base, declarative with Quick Controls and Shapes, svg), CMake, and a
 C++17 compiler.
+
+## Protocol
+
+How the speaker is controlled (framing, commands, events) is written up in
+[docs/protocol.md](docs/protocol.md), for anyone building another tool for it.
 
 ## What it sends to the speaker
 

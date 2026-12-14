@@ -414,8 +414,8 @@ private slots:
         QCOMPARE(b0["frequency"].toDouble(), 31.0);
         QCOMPARE(b0["filter"].toInt(), 0x80);
         QVERIFY(b0["enabled"].toBool());
-        QCOMPARE(backend->presetName(), QStringLiteral("Movies"));
-        QCOMPARE(backend->presetId(), QStringLiteral("00000000-0000-1000-8000-000000000003"));
+        QCOMPARE(backend->presetName(), QStringLiteral("Warm"));
+        QCOMPARE(backend->presetId(), QStringLiteral("fb0e3d0e-dea0-5b52-acaa-8c56dfdb8815"));
         const QVariantMap lim = backend->peqLimits();
         QCOMPARE(lim["preampMax"].toDouble(), 12.0);
         QCOMPARE(lim["preampMin"].toDouble(), -12.0);

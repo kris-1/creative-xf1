@@ -1,0 +1,79 @@
+{
+  "Version": "1.0.0.0",
+  "Id": "603b83b0-0459-5d4a-8a55-8556002e96be",
+  "Name": "Open world",
+  "DisplayName": "Open world",
+  "Category": "Game Genre",
+  "Note": "",
+  "Type": "User",
+  "Order": 2,
+  "Settings": [
+    {
+      "Type": "Common",
+      "Unit": "dB",
+      "PreAmp": 0.0,
+      "Bands": [
+        {
+          "Frequency": 31,
+          "Value": 3,
+          "FilterType": "LowShelf",
+          "QFactor": 0.71
+        },
+        {
+          "Frequency": 62,
+          "Value": 2,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 125,
+          "Value": 1,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 250,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 500,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 1000,
+          "Value": 1,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 2000,
+          "Value": 1.5,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 4000,
+          "Value": 2,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 8000,
+          "Value": 2,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 16000,
+          "Value": 1,
+          "FilterType": "HighShelf",
+          "QFactor": 0.71
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-// creative-xf1 — one line on what it does.
+// creative-xf1 — controls the DSP of a Creative XF1 speaker (EQ, presets,
+// volume, desktop mode) over USB HID or Bluetooth LE.
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -17,7 +18,7 @@
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("creative-xf1");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion(APP_VERSION);
 
     // Matches the window to creative-xf1.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

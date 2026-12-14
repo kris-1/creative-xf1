@@ -1,0 +1,79 @@
+{
+  "Version": "1.0.0.0",
+  "Id": "0e6f4dab-1f92-576a-bfe8-e6a49d7b5b33",
+  "Name": "Bass lift",
+  "DisplayName": "Bass lift",
+  "Category": "Music",
+  "Note": "",
+  "Type": "User",
+  "Order": 1,
+  "Settings": [
+    {
+      "Type": "Common",
+      "Unit": "dB",
+      "PreAmp": 0.0,
+      "Bands": [
+        {
+          "Frequency": 31,
+          "Value": 5,
+          "FilterType": "LowShelf",
+          "QFactor": 0.71
+        },
+        {
+          "Frequency": 62,
+          "Value": 4,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 125,
+          "Value": 2,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 250,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 500,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 1000,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 2000,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 4000,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 8000,
+          "Value": 0.5,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 16000,
+          "Value": 1,
+          "FilterType": "HighShelf",
+          "QFactor": 0.71
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "Version": "1.0.0.0",
+  "Id": "0c01888c-3a96-5bcf-a86a-ed61f70b66b8",
+  "Name": "Flat",
+  "DisplayName": "Flat",
+  "Category": "Main",
+  "Note": "",
+  "Type": "User",
+  "Order": 1,
+  "Settings": [
+    {
+      "Type": "Common",
+      "Unit": "dB",
+      "PreAmp": 0.0,
+      "Bands": [
+        {
+          "Frequency": 31,
+          "Value": 0,
+          "FilterType": "LowShelf",
+          "QFactor": 0.71
+        },
+        {
+          "Frequency": 62,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 125,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 250,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 500,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 1000,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 2000,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 4000,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 8000,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 16000,
+          "Value": 0,
+          "FilterType": "HighShelf",
+          "QFactor": 0.71
+        }
+      ]
+    }
+  ]
+}

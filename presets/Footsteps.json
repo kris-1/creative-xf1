@@ -1,0 +1,79 @@
+{
+  "Version": "1.0.0.0",
+  "Id": "64fc6424-aa94-5afa-bdbf-c20cfc046c64",
+  "Name": "Footsteps",
+  "DisplayName": "Footsteps",
+  "Category": "Game Genre",
+  "Note": "",
+  "Type": "User",
+  "Order": 1,
+  "Settings": [
+    {
+      "Type": "Common",
+      "Unit": "dB",
+      "PreAmp": 0.0,
+      "Bands": [
+        {
+          "Frequency": 31,
+          "Value": -3,
+          "FilterType": "LowShelf",
+          "QFactor": 0.71
+        },
+        {
+          "Frequency": 62,
+          "Value": -2,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 125,
+          "Value": -1,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 250,
+          "Value": 0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 500,
+          "Value": 1,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 1000,
+          "Value": 2,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 2000,
+          "Value": 3.5,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 4000,
+          "Value": 4,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 8000,
+          "Value": 2,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 16000,
+          "Value": 0,
+          "FilterType": "HighShelf",
+          "QFactor": 0.71
+        }
+      ]
+    }
+  ]
+}

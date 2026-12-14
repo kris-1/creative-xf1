@@ -5,9 +5,9 @@
 using namespace ct;
 
 SimulatedTransport::SimulatedTransport(QObject *parent) : Transport(parent) {
-    // The factory "Movies" preset, with bands numbered from 0 like the device does.
+    // A made-up "Warm" preset, with bands numbered from 0 like the device does.
     const double f[] = {31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
-    const double g[] = {2.0, 3.5, -1.0, 2.0, 0.0, 2.0, 2.0, 3.0, 2.0, 0.0};
+    const double g[] = {3.0, 2.5, 1.5, 0.5, 0.0, -0.5, -1.0, -1.5, -2.0, -2.5};
     for (int i = 0; i < 10; ++i) {
         eq::Band b;
         b.index = i;
@@ -18,7 +18,7 @@ SimulatedTransport::SimulatedTransport(QObject *parent) : Transport(parent) {
         b.enabled = true;
         m_bands.append(b);
     }
-    m_tail = presets::tailFor(QStringLiteral("00000000-0000-1000-8000-000000000003"), QStringLiteral("Movies"));
+    m_tail = presets::tailFor(QStringLiteral("fb0e3d0e-dea0-5b52-acaa-8c56dfdb8815"), QStringLiteral("Warm"));
     m_outTimer.setSingleShot(true);
     connect(&m_outTimer, &QTimer::timeout, this, [this] {
         if (m_outbox.isEmpty() || !m_open) return;

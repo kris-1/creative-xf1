@@ -1,0 +1,38 @@
+# Maintainer: Krzysztof Golab Magalhaes <kris-1 at users dot noreply dot github dot com>
+pkgname=creative-xf1-git
+_pkgname=creative-xf1
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+pkgdesc="Equalizer, presets, volume and desktop mode for the Creative XF1 speaker (USB and Bluetooth LE) - latest commit"
+arch=('x86_64' 'aarch64')
+url="https://github.com/kris-1/creative-xf1"
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'hicolor-icon-theme' 'gcc-libs' 'glibc')
+makedepends=('cmake' 'git')
+optdepends=('bluez: control over Bluetooth LE'
+            'qt6-wayland: native Wayland window')
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+source=("$_pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_pkgname"
+  git describe --long --tags --abbrev=7 2>/dev/null | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' ||
+    printf "0.1.0.r%s.g%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  cmake -B build -S "$_pkgname" \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+check() {
+  QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

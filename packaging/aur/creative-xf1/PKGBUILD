@@ -1,0 +1,29 @@
+# Maintainer: Krzysztof Golab Magalhaes <kris-1 at users dot noreply dot github dot com>
+pkgname=creative-xf1
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Equalizer, presets, volume and desktop mode for the Creative XF1 speaker (USB and Bluetooth LE)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/kris-1/creative-xf1"
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'hicolor-icon-theme' 'gcc-libs' 'glibc')
+makedepends=('cmake')
+optdepends=('bluez: control over Bluetooth LE'
+            'qt6-wayland: native Wayland window')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -B build -S "$pkgname-$pkgver" \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+check() {
+  QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}
