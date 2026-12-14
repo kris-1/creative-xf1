@@ -638,6 +638,27 @@ private slots:
         settle();
     }
 
+    // Choosing a preset or editing a band while bypassed turns the equalizer on.
+    void presetOrEditTurnsTheEqualizerOn() {
+        backend->setPeqEnabled(false);
+        settle();
+        QVERIFY(!backend->peqEnabled());
+        backend->applyPreset(QStringLiteral("11111111-2222-3333-4444-555555555555"));
+        settle();
+        QVERIFY(backend->peqEnabled());
+        QCOMPARE(backend->presetName(), QStringLiteral("Short"));
+        backend->setPeqEnabled(false);
+        settle();
+        backend->setBand(4, 500, 2, 1.41, 1, true);
+        settle();
+        QVERIFY(backend->peqEnabled());
+        // The speaker agrees, read back.
+        backend->disconnectDevice();
+        backend->connectDevice();
+        QTRY_COMPARE(backend->state(), QStringLiteral("connected"));
+        QTRY_VERIFY(backend->peqEnabled());
+    }
+
     void deleteRemovesTheFileAndGoesCustom() {
         backend->setBand(4, 500, 2, 1.41, 1, true);
         const QString id = backend->presetId();

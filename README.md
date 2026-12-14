@@ -75,6 +75,8 @@ needs no app running in the background.
 - Presets are JSON files in `~/.local/share/creative-xf1/presets/` (the panel
   shows the folder when it is empty); drop files there and press "Reload
   presets". See *Presets* below.
+- With the equalizer switched off (Bypassed) the graph shows the curve it
+  would give, dashed; picking a preset or editing a band switches it on.
 - If the speaker can't be opened over USB, the window says so; see below.
 
 ## Shortcuts

@@ -480,20 +480,28 @@ private slots:
         QTRY_COMPARE(w.backend.muted(), muted);
 
         // D cycles the desktop mode 1 -> 2 -> 4 -> 1.
+        // Each step waits out the speaker's echo of the one before, which
+        // would otherwise land on the next and turn the cycle back.
+        auto settle = [] { QTest::qWait(250); };
         w.backend.setDesktopMode(4);
+        settle();
         QTest::keyClick(window, Qt::Key_D);
-        QCOMPARE(w.backend.desktopMode(), 1);
+        QTRY_COMPARE(w.backend.desktopMode(), 1);
+        settle();
         QTest::keyClick(window, Qt::Key_D);
-        QCOMPARE(w.backend.desktopMode(), 2);
+        QTRY_COMPARE(w.backend.desktopMode(), 2);
+        settle();
         QTest::keyClick(window, Qt::Key_D);
-        QCOMPARE(w.backend.desktopMode(), 4);
+        QTRY_COMPARE(w.backend.desktopMode(), 4);
+        settle();
 
         // Space bypasses the equalizer and brings it back.
         const bool peq = w.backend.peqEnabled();
         QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(w.backend.peqEnabled(), !peq);
+        QTRY_COMPARE(w.backend.peqEnabled(), !peq);
+        settle();
         QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(w.backend.peqEnabled(), peq);
+        QTRY_COMPARE(w.backend.peqEnabled(), peq);
 
         // ? opens the help, and Escape closes it. A Material popup animates
         // out: `opened` drops at once, `visible` after.

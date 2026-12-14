@@ -499,6 +499,9 @@ struct Backend::Private {
     // preset, which is saved once the edits settle (same quiet period as the
     // write to the speaker, so dragging does not write a file per move).
     void editedLocally() {
+        // Shaping the sound while the equalizer is bypassed means wanting
+        // to hear it: switch it on (once; a drag edits many times).
+        if (!peqEnabled) q->setPeqEnabled(true);
         storeStateIn(ownForEdit());
         savePending = true;
         recomputeCurves();
@@ -724,6 +727,8 @@ void Backend::applyPreset(const QString &id) {
         d->updateSyncing();
     });
     d->updateSyncing();
+    // Picking a preset means wanting to hear it.
+    if (!d->peqEnabled) setPeqEnabled(true);
 }
 
 void Backend::reloadPresets() {
