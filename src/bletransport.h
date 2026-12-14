@@ -51,6 +51,10 @@ private:
     QString m_txPath;
     QString m_rxPath;
     bool m_discovering = false;
+    // True when this transport called Device1.Connect itself, so it also
+    // disconnects on close: the speaker takes one BLE client at a time, and a
+    // link left behind would lock out the phone app.
+    bool m_ownsLink = false;
     bool m_triedDiscovery = false;
     QTimer m_timer;  // discovery window / connect watchdog
     QQueue<QByteArray> m_writes;

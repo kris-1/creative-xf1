@@ -47,8 +47,15 @@ int connectTimeout = 10000;
 bool reread(Backend &b) {
     waitFor([&] { return !b.syncing(); }, 5000);
     wait(300);
-    b.disconnectDevice();
-    b.connectDevice();
+    // From inside the event loop, as the app does it: the BLE transport then
+    // disconnects asynchronously and the next one waits for that.
+    QEventLoop loop;
+    QTimer::singleShot(0, &loop, [&] {
+        b.disconnectDevice();
+        b.connectDevice();
+        loop.quit();
+    });
+    loop.exec();
     const bool ok = waitFor([&] { return b.state() == "connected"; }, connectTimeout);
     if (!ok) std::printf("      state %s problem %s %s\n", qPrintable(b.state()), qPrintable(b.problem()), qPrintable(b.problemDetail()));
     return ok;
@@ -111,27 +118,37 @@ int main(int argc, char *argv[]) {
     // 1. Mute and back.
     b.setMuted(!muted0);
     check(reread(b) && b.muted() == !muted0, "mute toggled");
+    if (failures) goto restore;
     b.setMuted(muted0);
     check(reread(b) && b.muted() == muted0, "mute restored");
+    if (failures) goto restore;
 
     // 2. Volume one step down and back.
     b.setVolume(volume0 - 1);
     check(reread(b) && b.volume() == volume0 - 1, QString("volume %1 -> %2").arg(volume0).arg(volume0 - 1));
+    if (failures) goto restore;
     b.setVolume(volume0);
     check(reread(b) && b.volume() == volume0, "volume restored");
+    if (failures) goto restore;
 
     // 3. Desktop mode to another value and back.
-    const int other = mode0 == 2 ? 4 : 2;
-    b.setDesktopMode(other);
-    check(reread(b) && b.desktopMode() == other, QString("desktop mode %1 -> %2").arg(mode0).arg(other));
-    b.setDesktopMode(mode0);
-    check(reread(b) && b.desktopMode() == mode0, "desktop mode restored");
+    {
+        const int other = mode0 == 2 ? 4 : 2;
+        b.setDesktopMode(other);
+        check(reread(b) && b.desktopMode() == other, QString("desktop mode %1 -> %2").arg(mode0).arg(other));
+        if (failures) goto restore;
+        b.setDesktopMode(mode0);
+        check(reread(b) && b.desktopMode() == mode0, "desktop mode restored");
+        if (failures) goto restore;
+    }
 
     // 4. EQ off and on.
     b.setPeqEnabled(!peq0);
     check(reread(b) && b.peqEnabled() == !peq0, "EQ toggled");
+    if (failures) goto restore;
     b.setPeqEnabled(peq0);
     check(reread(b) && b.peqEnabled() == peq0, "EQ restored");
+    if (failures) goto restore;
 
     // 5. One band +1 dB, as a drag would (several edits, one write).
     {
@@ -143,6 +160,7 @@ int main(int argc, char *argv[]) {
         const double now = b.bands().at(4).toMap()["gain"].toDouble();
         check(ok && qAbs(now - (g + 1.0)) < 0.01 && b.presetName() == "Custom",
               QString("band 5 gain %1 -> %2, preset %3").arg(g).arg(now).arg(b.presetName()));
+        if (failures) goto restore;
     }
 
     // 6. A 10-band preset.
@@ -151,6 +169,7 @@ int main(int argc, char *argv[]) {
         b.applyPreset(id);
         const bool ok = reread(b);
         check(ok && b.presetName() == "Music" && b.presetId() == id, QString("preset Music: %1 (%2)").arg(b.presetName(), b.presetId()));
+        if (failures) goto restore;
         std::printf("  %s\n", qPrintable(bandsText(b.bands())));
     }
 
@@ -161,18 +180,28 @@ int main(int argc, char *argv[]) {
         const bool ok = reread(b);
         check(ok && b.presetName() == "Bass Boost" && b.presetId() == id, QString("preset Bass Boost (4 bands): %1 (%2), %3 bands")
                   .arg(b.presetName(), b.presetId()).arg(b.bands().size()));
+        if (failures) goto restore;
         std::printf("  %s\n", qPrintable(bandsText(b.bands())));
     }
 
-    // 8. Back to the preset the speaker started with.
-    if (presetId0 != "00000000-0000-0000-0000-000000000000") {
-        b.applyPreset(presetId0);
+    // 8. Back to where the speaker started: every value set explicitly, also
+    // after a failure part way, then checked once more.
+restore:
+    {
+        const int failedSteps = failures;
+        if (b.state() != "connected") reread(b);
+        if (presetId0 != "00000000-0000-0000-0000-000000000000") b.applyPreset(presetId0);
+        b.setMuted(muted0);
+        b.setVolume(volume0);
+        b.setDesktopMode(mode0);
+        b.setPeqEnabled(peq0);
+        const bool ok = reread(b);
+        check(ok && b.presetName() == preset0 && bandsText(b.bands()) == bands0 && qAbs(b.preamp() - preamp0) < 0.01,
+              QString("restored preset %1, bands identical").arg(b.presetName()));
+        check(b.muted() == muted0 && b.volume() == volume0 && b.desktopMode() == mode0 && b.peqEnabled() == peq0,
+              "mute, volume, desktop mode and EQ as at the start");
+        if (failedSteps) std::printf("stopped after the first failure\n");
     }
-    const bool ok = reread(b);
-    check(ok && b.presetName() == preset0 && bandsText(b.bands()) == bands0 && qAbs(b.preamp() - preamp0) < 0.01,
-          QString("restored preset %1, bands identical").arg(b.presetName()));
-    check(b.muted() == muted0 && b.volume() == volume0 && b.desktopMode() == mode0 && b.peqEnabled() == peq0,
-          "mute, volume, desktop mode and EQ as at the start");
 
     std::printf("%s (%d failed)\n", failures ? "FAILED" : "PASSED", failures);
     return failures ? 1 : 0;

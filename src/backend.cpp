@@ -179,7 +179,10 @@ struct Backend::Private {
         return new BleTransport(q);
     }
 
-    void teardown() {
+    // `now` deletes the link and transport at once instead of later: the
+    // destructor runs after the event loop has ended, when a deleteLater()
+    // would never happen and the BLE link would be left open.
+    void teardown(bool now = false) {
         ++generation;
         coalesce.stop();
         pendingWrites = peqInFlight = volumeWrites = 0;
@@ -187,12 +190,12 @@ struct Backend::Private {
         if (link) {
             link->disconnect(q);
             link->abort();
-            link->deleteLater();
+            if (now) delete link; else link->deleteLater();
             link = nullptr;
         }
         if (tr) {
             tr->disconnect(q);
-            tr->deleteLater();
+            if (now) delete tr; else tr->deleteLater();
             tr = nullptr;
         }
         updateSyncing();
@@ -480,7 +483,7 @@ Backend::Backend(const Options &options, QObject *parent) : QObject(parent), d(n
 }
 
 Backend::~Backend() {
-    d->teardown();
+    d->teardown(true);
     delete d;
 }
 
@@ -529,7 +532,10 @@ void Backend::connectDevice() {
 }
 
 void Backend::disconnectDevice() {
-    d->teardown();
+    // At once, not later: a BLE transport disconnects the speaker as it is
+    // deleted, and done later that would cut the link of a reconnect that
+    // follows straight after.
+    d->teardown(true);
     d->setState(QStringLiteral("idle"));
 }
 

@@ -8,6 +8,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
+#include <QThread>
 #include <functional>
 
 Q_DECLARE_METATYPE(BleInterfaceMap)
@@ -36,6 +37,14 @@ bool isOurDevice(const QVariantMap &props) {
     return false;
 }
 
+// The Disconnect a closed transport sent, while BlueZ works on it (about two
+// seconds on the XF1). A new transport waits for it, or it would find the
+// device still connected and lose the link half way through opening.
+QDBusPendingCall &pendingDisconnect() {
+    static QDBusPendingCall call = QDBusPendingCall::fromCompletedCall(QDBusMessage());
+    return call;
+}
+
 }  // namespace
 
 BleTransport::BleTransport(QObject *parent) : Transport(parent) {
@@ -48,6 +57,17 @@ BleTransport::BleTransport(QObject *parent) : Transport(parent) {
 BleTransport::~BleTransport() {
     if (m_discovering && !m_adapter.isEmpty()) call(m_adapter, kAdapterIf, QStringLiteral("StopDiscovery"), {}, nullptr);
     if (m_phase == Phase::Open && !m_rxPath.isEmpty()) call(m_rxPath, kCharIf, QStringLiteral("StopNotify"), {}, nullptr);
+    if (m_ownsLink && !m_device.isEmpty()) {
+        // A link someone else opened (bluetoothctl, another app) is left alone.
+        QDBusMessage msg = QDBusMessage::createMethodCall(kBluez, m_device, kDeviceIf, QStringLiteral("Disconnect"));
+        if (QThread::currentThread()->loopLevel() == 0) {
+            // No event loop: the app is quitting, and an asynchronous call
+            // could be lost with the process. BlueZ takes about 2 s.
+            QDBusConnection::systemBus().call(msg, QDBus::Block, 5000);
+        } else {
+            pendingDisconnect() = QDBusConnection::systemBus().asyncCall(msg, 5000);
+        }
+    }
 }
 
 void BleTransport::call(const QString &path, const QString &iface, const QString &method, const QVariantList &args,
@@ -76,6 +96,14 @@ void BleTransport::fail(const QString &code, const QString &detail) {
 }
 
 void BleTransport::open() {
+    if (!pendingDisconnect().isFinished()) {
+        auto *w = new QDBusPendingCallWatcher(pendingDisconnect(), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+            w->deleteLater();
+            open();
+        });
+        return;
+    }
     QDBusConnection bus = QDBusConnection::systemBus();
     if (!bus.isConnected()) {
         QTimer::singleShot(0, this, [this] { fail(QStringLiteral("bluetoothMissing"), QStringLiteral("no system D-Bus")); });
@@ -183,6 +211,7 @@ void BleTransport::connectDevice() {
             fail(QStringLiteral("noDevice"), err);
             return;
         }
+        m_ownsLink = true;
         m_phase = Phase::WaitServices;
         // ServicesResolved may already be set; PropertiesChanged covers the rest.
         scan();
