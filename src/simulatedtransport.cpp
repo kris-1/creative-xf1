@@ -101,12 +101,34 @@ QByteArray SimulatedTransport::capsPayload() const {
     return p;
 }
 
+// What the real speaker sends when its input changes (captured 2026-12-14):
+// plugging the USB cable in brings a 48/2 event with the new source, then the
+// range and the level remembered for that source (17/1, 17/2) and a playback
+// status (50/2). Pulling the cable sends no 48 event at all: only 50/2 with
+// the old source stopped, 17/1, 17/2, and 50/2 with the new source.
 void SimulatedTransport::changeSource(int source) {
+    const int old = m_source;
     m_source = source;
     m_level = source == 2 ? 15 : 3;
-    QByteArray p = opPayload(2);
-    putU32(p, quint32(source));
-    event(48, p);
+    const auto status = [](int src, bool playing) {
+        QByteArray p = opPayload(2);
+        putU32(p, quint32(src));
+        putU16(p, 0x0f);
+        putU16(p, playing ? 0x0d : 0);
+        putU32(p, playing ? 48000 : 0);
+        p.append(playing ? "\x00\x01\x01" : QByteArray(3, 0), 3);
+        return p;
+    };
+    if (source == 2) {
+        QByteArray p = opPayload(2);
+        putU32(p, quint32(source));
+        event(48, p);
+    } else {
+        event(50, status(old, false));
+    }
+    event(17, opPayload(1, QByteArray::fromHex(levelRange() == 32 ? "200001" : "100001")));
+    event(17, opPayload(2, QByteArray(1, char(m_level))));
+    event(50, status(source, source == 2));
 }
 
 void SimulatedTransport::handle(const Packet &p, quint16 seq) {

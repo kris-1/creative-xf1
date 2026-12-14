@@ -2,7 +2,8 @@
 // to the speaker (mute, desktop mode, volume, EQ on/off, one band, presets),
 // verifies each write by reconnecting and reading the state back, and puts
 // everything back as it found it. Build with -DXF1_HARDWARE_CHECK=ON and run
-// ./build/hardware_check [usb|ble] [read] (USB by default; read = no writes).
+// ./build/hardware_check [usb|ble] [read|watch] (USB by default; read and
+// watch write nothing).
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -114,6 +115,23 @@ int main(int argc, char *argv[]) {
     std::printf("presets loaded: %d\n", int(b.presets().size()));
     // "read" as the second argument stops here: connect and read, no writes.
     if (argc > 2 && qstrcmp(argv[2], "read") == 0) return 0;
+    // "watch": no writes; print what the backend sees for 120 s (for
+    // plugging and pulling the USB cable while connected over BLE).
+    if (argc > 2 && qstrcmp(argv[2], "watch") == 0) {
+        QElapsedTimer t;
+        t.start();
+        const auto show = [&] {
+            std::printf("%7.2fs  state %s  source %d  volume %d/%d  muted %d\n", t.elapsed() / 1000.0, qPrintable(b.state()),
+                        b.source(), b.volume(), b.volumeMax(), b.muted());
+            std::fflush(stdout);
+        };
+        QObject::connect(&b, &Backend::deviceChanged, show);
+        QObject::connect(&b, &Backend::volumeChanged, show);
+        QObject::connect(&b, &Backend::stateChanged, show);
+        show();
+        wait(120000);
+        return 0;
+    }
 
     // 1. Mute and back.
     b.setMuted(!muted0);

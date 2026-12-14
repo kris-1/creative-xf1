@@ -322,13 +322,20 @@ struct Backend::Private {
             }
             break;
         case 48:
+        case 50:
+            // The input: 48/2 answers a read and is sent when the USB cable
+            // goes in; pulling it out sends only playback status 50/2, whose
+            // first field is the same source. The speaker follows either with
+            // 17/1 and 17/2 events for the range and the level it remembers
+            // for that input, so nothing is re-read here (a read at this
+            // moment can still return the old input's level).
             if (op == 2 && p.size() >= 6) {
-                source = int(getU32(p, 2));
-                emit q->deviceChanged();
-                // The volume range (and the remembered level) depend on the source.
-                if (fromEvent) {
-                    get(17, opPayload(1), [this](const Reply &r) { if (r.ok()) applyReply(17, r.payload, false); });
-                    get(17, opPayload(2), [this](const Reply &r) { if (r.ok()) applyReply(17, r.payload, false); });
+                const int s = int(getU32(p, 2));
+                if (s == 1 || s == 2 || s == 4) {
+                    if (s != source) {
+                        source = s;
+                        emit q->deviceChanged();
+                    }
                 }
             }
             break;

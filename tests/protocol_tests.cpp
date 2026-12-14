@@ -511,11 +511,20 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!backend->syncing(), 3000);
     }
 
-    void sourceChangeRereadsTheRange() {
-        sim->changeSource(1);  // Bluetooth: range 0..16, level 3
+    // Both directions, as the speaker reports them: pulling the cable sends no
+    // 48 event, only playback status (50) and the volume events.
+    void sourceChangeFollowsTheSpeaker() {
+        sim->clearRecords();
+        sim->changeSource(1);  // cable out: Bluetooth, range 0..16, level 3
         QTRY_COMPARE_WITH_TIMEOUT(backend->source(), 1, 2000);
         QTRY_COMPARE_WITH_TIMEOUT(backend->volumeMax(), 16, 2000);
         QTRY_COMPARE_WITH_TIMEOUT(backend->volume(), 3, 2000);
+        sim->changeSource(2);  // cable in: USB, range 0..32, level 15
+        QTRY_COMPARE_WITH_TIMEOUT(backend->source(), 2, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(backend->volumeMax(), 32, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(backend->volume(), 15, 2000);
+        // The events are enough: the backend reads nothing back.
+        QCOMPARE(packetsFor(sim, 17, 1).size() + packetsFor(sim, 17, 2).size(), 0);
     }
 
     void desktopModeAndPeqEnable() {
