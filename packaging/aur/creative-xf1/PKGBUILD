@@ -1,6 +1,6 @@
 # Maintainer: Krzysztof Golab Magalhaes <kris-1 at users dot noreply dot github dot com>
 pkgname=creative-xf1
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="Equalizer, presets, volume and desktop mode for the Creative XF1 speaker (USB and Bluetooth LE)"
 arch=('x86_64' 'aarch64')
