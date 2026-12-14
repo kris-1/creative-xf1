@@ -1,0 +1,38 @@
+{
+  "Id": "11111111-2222-3333-4444-555555555555",
+  "Name": "Short",
+  "DisplayName": "Short",
+  "Category": "Music",
+  "Order": 1,
+  "Settings": [
+    {
+      "PreAmp": -1.5,
+      "Bands": [
+        {
+          "Frequency": 100,
+          "Value": 3.0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 1000,
+          "Value": -2.0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 5000,
+          "Value": 1.5,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 12000,
+          "Value": 2.0,
+          "FilterType": "HighShelf",
+          "QFactor": 0.7
+        }
+      ]
+    }
+  ]
+}

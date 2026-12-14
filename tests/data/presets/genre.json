@@ -1,0 +1,20 @@
+{
+  "Id": "22222222-2222-3333-4444-555555555555",
+  "Name": "Alpha Genre",
+  "DisplayName": "Alpha Genre",
+  "Category": "Game Genre",
+  "Order": 1,
+  "Settings": [
+    {
+      "PreAmp": 0.0,
+      "Bands": [
+        {
+          "Frequency": 200,
+          "Value": 1.0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        }
+      ]
+    }
+  ]
+}

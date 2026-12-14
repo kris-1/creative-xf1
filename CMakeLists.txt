@@ -31,6 +31,14 @@ target_link_libraries(creative-xf1_tests PRIVATE creative-xf1_core Qt6::Test)
 add_test(NAME creative-xf1_tests COMMAND creative-xf1_tests)
 set_tests_properties(creative-xf1_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
+# Protocol, link, presets, EQ math and the backend against the simulated
+# speaker. No QML, so no resources.
+add_executable(protocol_tests tests/protocol_tests.cpp)
+target_link_libraries(protocol_tests PRIVATE creative-xf1_core Qt6::Test)
+target_compile_definitions(protocol_tests PRIVATE TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+add_test(NAME protocol_tests COMMAND protocol_tests)
+set_tests_properties(protocol_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)

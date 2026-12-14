@@ -12,6 +12,9 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
+#include <functional>
+
+class Transport;
 
 class Backend : public QObject {
     Q_OBJECT
@@ -83,7 +86,21 @@ class Backend : public QObject {
     Q_PROPERTY(QString presetDirectory READ presetDirectory CONSTANT)
 
 public:
+    // Dependency injection for tests; QML never needs it.
+    struct Options {
+        // Creates the transport for "usb" or "ble". Empty = the real ones
+        // (or the simulated one when CREATIVE_XF1_DEMO=1).
+        std::function<Transport *(const QString &kind, QObject *parent)> transportFactory;
+        // Empty = presets::defaultDirectory().
+        QString presetDirectory;
+        // Connect once right after construction (queued).
+        bool autoConnect = true;
+        // Watch /dev for the speaker's hidraw node appearing.
+        bool watchDevices = true;
+    };
+
     explicit Backend(QObject *parent = nullptr);
+    explicit Backend(const Options &options, QObject *parent = nullptr);
     ~Backend() override;
 
     QString state() const;
