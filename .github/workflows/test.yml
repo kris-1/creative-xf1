@@ -21,7 +21,7 @@ jobs:
       - name: Install git for the checkout
         run: pacman -Syu --noconfirm --needed git
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install the dependencies
         # The same list as the AUR recipe (packaging/aur/creative-xf1/PKGBUILD).
