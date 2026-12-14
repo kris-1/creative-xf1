@@ -1,0 +1,74 @@
+{
+  "Id": "aaaaaaaa-0000-4000-8000-000000000003",
+  "Name": "Movies",
+  "DisplayName": "Movies",
+  "Category": "Main",
+  "Order": 3,
+  "Settings": [
+    {
+      "PreAmp": 0.0,
+      "Bands": [
+        {
+          "Frequency": 31,
+          "Value": 1.0,
+          "FilterType": "LowShelf",
+          "QFactor": 0.71
+        },
+        {
+          "Frequency": 62,
+          "Value": -0.5,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 125,
+          "Value": 1.5,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 250,
+          "Value": 0.0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 500,
+          "Value": -1.0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 1000,
+          "Value": 0.5,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 2000,
+          "Value": 2.5,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 4000,
+          "Value": -2.0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 8000,
+          "Value": 1.0,
+          "FilterType": "Peaking",
+          "QFactor": 1.41
+        },
+        {
+          "Frequency": 16000,
+          "Value": -1.5,
+          "FilterType": "HighShelf",
+          "QFactor": 0.71
+        }
+      ]
+    }
+  ]
+}
