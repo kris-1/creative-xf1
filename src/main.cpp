@@ -12,6 +12,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "focusguard.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -44,6 +45,8 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
+        new FocusGuard(window);
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

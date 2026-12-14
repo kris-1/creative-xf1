@@ -15,6 +15,7 @@
 #include <QtQuickTest/quicktest.h>
 
 #include "backend.h"
+#include "focusguard.h"
 #include "simulatedtransport.h"
 #include "theme.h"
 #include "translator.h"
@@ -216,6 +217,7 @@ struct Window {
         if (engine.rootObjects().isEmpty())
             return;
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        new FocusGuard(window);
         if (!window)
             return;
         static_cast<void>(QTest::qWaitForWindowExposed(window));
@@ -574,6 +576,42 @@ private slots:
                  qPrintable(QString("gain %1 -> %2").arg(before["gain"].toDouble()).arg(after["gain"].toDouble())));
         QVERIFY2(after["frequency"].toDouble() > before["frequency"].toDouble() * 1.3,
                  qPrintable(QString("frequency %1 -> %2").arg(before["frequency"].toDouble()).arg(after["frequency"].toDouble())));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    // A click outside a value field gives the keys back to the window.
+    void clickOutsideAFieldReturnsTheKeys() {
+        Window w(this);
+        auto *window = w.window;
+        QTRY_COMPARE(w.backend.state(), QString("connected"));
+        QVERIFY(QQuickTest::qWaitForPolish(window));
+        QQuickItem *field = visibleItem(window->contentItem(), "gainField");
+        QVERIFY(field);
+        QTest::mouseClick(window, Qt::LeftButton, {}, field->mapToScene(QPointF(field->width() / 2, field->height() / 2)).toPoint());
+        QTRY_VERIFY(window->property("typing").toBool());
+        // Clicking the field again keeps it.
+        QTest::mouseClick(window, Qt::LeftButton, {}, field->mapToScene(QPointF(field->width() / 2, field->height() / 2)).toPoint());
+        QVERIFY(window->property("typing").toBool());
+        // The graph takes no focus, but the field lets go.
+        QQuickItem *graph = visibleItem(window->contentItem(), "graph");
+        QTest::mouseClick(window, Qt::LeftButton, {}, graph->mapToScene(QPointF(graph->width() / 2, graph->height() * 0.8)).toPoint());
+        QTRY_VERIFY(!window->property("typing").toBool());
+        const int sel = window->property("selected").toInt();
+        const double before = w.backend.bands().at(sel).toMap()["gain"].toDouble();
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_COMPARE(w.backend.bands().at(sel).toMap()["gain"].toDouble(), before + 0.5);
+        // Enter and Escape in a field, and in the search, give them back too.
+        auto click = [&](QQuickItem *i) { QTest::mouseClick(window, Qt::LeftButton, {}, i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint()); };
+        for (const auto key : {Qt::Key_Return, Qt::Key_Escape}) {
+            click(field);
+            QTRY_VERIFY(window->property("typing").toBool());
+            QTest::keyClick(window, key);
+            QTRY_VERIFY2(!window->property("typing").toBool(), key == Qt::Key_Return ? "field Enter" : "field Escape");
+            QTest::keyClick(window, Qt::Key_Slash);
+            QTRY_VERIFY(window->property("typing").toBool());
+            QTest::keyClick(window, key);
+            QTRY_VERIFY2(!window->property("typing").toBool(), key == Qt::Key_Return ? "search Enter" : "search Escape");
+        }
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

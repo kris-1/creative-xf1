@@ -187,6 +187,7 @@ Rectangle {
                     ValueField {
                         Layout.alignment: Qt.AlignBottom
                         kind: param.modelData.kind
+                        objectName: kind + "Field"
                         implicitWidth: root.narrow ? (kind === "freq" ? 84 : 74) : (kind === "freq" ? 98 : 84)
                         from: kind === "freq" ? root.lim.frequencyMin : kind === "gain" ? root.lim.gainMin : root.lim.qMin
                         to: kind === "freq" ? root.lim.frequencyMax : kind === "gain" ? root.lim.gainMax : root.lim.qMax
