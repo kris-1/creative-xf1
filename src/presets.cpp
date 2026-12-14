@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUuid>
 #include <algorithm>
@@ -32,6 +33,24 @@ static int filterCode(const QString &name) {
     return 0;
 }
 
+static const char *filterName(int filter) {
+    switch (filter) {
+    case eq::Peaking: return "Peaking";
+    case eq::LowShelf: return "LowShelf";
+    case eq::HighShelf: return "HighShelf";
+    case eq::LowPass: return "LowPass";
+    case eq::HighPass: return "HighPass";
+    case eq::BandPass: return "BandPass";
+    case eq::AllPass: return "AllPass";
+    case eq::Notch: return "Notch";
+    default: return "Peaking";
+    }
+}
+
+QString ownCategory() {
+    return QStringLiteral("Mine");
+}
+
 static bool parseFile(const QString &path, Preset *out) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return false;
@@ -52,6 +71,7 @@ static bool parseFile(const QString &path, Preset *out) {
     p.name = o.value(QStringLiteral("DisplayName")).toString(o.value(QStringLiteral("Name")).toString());
     if (p.name.isEmpty() || p.name.toUtf8().size() > 255) return false;
     p.category = o.value(QStringLiteral("Category")).toString();
+    p.path = path;
     p.order = o.value(QStringLiteral("Order")).toInt();
     p.preamp = s.value(QStringLiteral("PreAmp")).toDouble();
     for (const QJsonValue &v : bands) {
@@ -60,17 +80,28 @@ static bool parseFile(const QString &path, Preset *out) {
         if (!filter || !b.value(QStringLiteral("Frequency")).isDouble() || !b.value(QStringLiteral("Value")).isDouble())
             return false;
         p.bands.append({b.value(QStringLiteral("Frequency")).toDouble(), b.value(QStringLiteral("Value")).toDouble(),
-                        b.value(QStringLiteral("QFactor")).toDouble(1.41), filter});
+                        b.value(QStringLiteral("QFactor")).toDouble(1.41), filter, b.value(QStringLiteral("Enabled")).toBool(true)});
     }
     *out = p;
     return true;
 }
 
 static int categoryRank(const QString &c) {
-    static const QStringList order = {QStringLiteral("Main"), QStringLiteral("Music"), QStringLiteral("Game Genre"),
+    static const QStringList order = {ownCategory(), QStringLiteral("Main"), QStringLiteral("Music"), QStringLiteral("Game Genre"),
                                       QStringLiteral("Game Title")};
     const int i = order.indexOf(c);
     return i < 0 ? order.size() : i;
+}
+
+void sortPresets(QList<Preset> &list) {
+    std::stable_sort(list.begin(), list.end(), [](const Preset &a, const Preset &b) {
+        const int ra = categoryRank(a.category), rb = categoryRank(b.category);
+        if (ra != rb) return ra < rb;
+        // Unknown categories keep a stable, readable order among themselves.
+        if (a.category != b.category) return a.category < b.category;
+        if (a.order != b.order) return a.order < b.order;
+        return a.name.localeAwareCompare(b.name) < 0;
+    });
 }
 
 QList<Preset> loadDirectory(const QString &dir) {
@@ -80,22 +111,59 @@ QList<Preset> loadDirectory(const QString &dir) {
         Preset p;
         if (parseFile(fi.absoluteFilePath(), &p)) out.append(p);
     }
-    std::stable_sort(out.begin(), out.end(), [](const Preset &a, const Preset &b) {
-        const int ra = categoryRank(a.category), rb = categoryRank(b.category);
-        if (ra != rb) return ra < rb;
-        // Unknown categories keep a stable, readable order among themselves.
-        if (ra == 4 && a.category != b.category) return a.category < b.category;
-        if (a.order != b.order) return a.order < b.order;
-        return a.name.localeAwareCompare(b.name) < 0;
-    });
+    sortPresets(out);
     return out;
 }
 
-QByteArray tailFor(const QString &uuid, const QString &name) {
+QString newId() {
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+bool save(const QString &dir, Preset *p) {
+    QJsonArray bands;
+    for (const PresetBand &b : p->bands) {
+        QJsonObject o{{QStringLiteral("Frequency"), b.frequency}, {QStringLiteral("Value"), b.gain},
+                      {QStringLiteral("FilterType"), QLatin1String(filterName(b.filter))}, {QStringLiteral("QFactor"), b.q}};
+        if (!b.enabled) o.insert(QStringLiteral("Enabled"), false);
+        bands.append(o);
+    }
+    const QJsonObject settings{{QStringLiteral("Type"), QStringLiteral("Common")}, {QStringLiteral("Unit"), QStringLiteral("dB")},
+                               {QStringLiteral("PreAmp"), p->preamp}, {QStringLiteral("Bands"), bands}};
+    const QJsonObject root{{QStringLiteral("Version"), QStringLiteral("1.0.0.0")}, {QStringLiteral("Id"), p->id},
+                           {QStringLiteral("Name"), p->name}, {QStringLiteral("DisplayName"), p->name},
+                           {QStringLiteral("Category"), p->category}, {QStringLiteral("Note"), QString()},
+                           {QStringLiteral("Type"), QStringLiteral("User")}, {QStringLiteral("Order"), p->order},
+                           {QStringLiteral("Settings"), QJsonArray{settings}}};
+    const QString path = p->path.isEmpty() ? QDir(dir).filePath(p->id + QStringLiteral(".json")) : p->path;
+    if (!QDir().mkpath(QFileInfo(path).absolutePath())) return false;
+    // QSaveFile writes a temp file and renames it, so a crash never leaves half a preset.
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    f.write(QJsonDocument(root).toJson());
+    if (!f.commit()) return false;
+    p->path = path;
+    return true;
+}
+
+bool remove(const QString &dir, const Preset &p) {
+    const QString path = p.path.isEmpty() ? QDir(dir).filePath(p.id + QStringLiteral(".json")) : p.path;
+    return !QFileInfo::exists(path) || QFile::remove(path);
+}
+
+QByteArray truncateUtf8(const QString &name, int maxBytes) {
+    const QByteArray b = name.toUtf8();
+    if (b.size() <= maxBytes) return b;
+    // The first dropped byte being a continuation byte means the cut is inside a character.
+    int n = maxBytes;
+    while (n > 0 && (uchar(b[n]) & 0xC0) == 0x80) --n;
+    return b.left(n);
+}
+
+QByteArray tailFor(const QString &uuid, const QString &name, int maxBytes) {
     QByteArray id = QUuid::fromString(uuid).toRfc4122();
     if (id.size() != 16) id = QByteArray(16, '\0');
     std::reverse(id.begin(), id.end());
-    QByteArray n = name.toLatin1().left(255);
+    const QByteArray n = truncateUtf8(name, std::min(maxBytes, 255));
     QByteArray t = id;
     t.append(char(n.size()));
     return t + n;
@@ -111,7 +179,7 @@ bool parseTail(const QByteArray &tail, QString *uuid, QString *name) {
     std::reverse(id.begin(), id.end());
     *uuid = QUuid::fromRfc4122(id).toString(QUuid::WithoutBraces);
     const int n = uchar(tail[16]);
-    *name = QString::fromLatin1(tail.mid(17, n));
+    *name = QString::fromUtf8(tail.mid(17, n));
     return true;
 }
 

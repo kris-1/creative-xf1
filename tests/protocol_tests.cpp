@@ -294,6 +294,40 @@ private slots:
         QCOMPARE(name, QStringLiteral("Short"));
     }
 
+    void tailNamesAreCutOnACharacterBoundary() {
+        const QString id = QStringLiteral("11111111-2222-3333-4444-555555555555");
+        // 31 ASCII bytes + a 2-byte character: the character does not fit, so it goes whole.
+        const QString name = QString(31, 'a') + QStringLiteral("ó") + QStringLiteral("tail");
+        const QByteArray tail = presets::tailFor(id, name, 32);
+        QCOMPARE(int(uchar(tail[16])), 31);
+        QCOMPARE(tail.size(), 16 + 1 + 31);
+        QString gotId, gotName;
+        QVERIFY(presets::parseTail(tail, &gotId, &gotName));
+        QCOMPARE(gotName, QString(31, 'a'));
+        // Fits exactly: 30 + 2 bytes.
+        const QByteArray fits = presets::tailFor(id, QString(30, 'a') + QStringLiteral("ó"), 32);
+        QCOMPARE(int(uchar(fits[16])), 32);
+        QCOMPARE(presets::truncateUtf8(QStringLiteral("żółw żółw"), 5), QStringLiteral("żó").toUtf8());
+        QCOMPARE(presets::truncateUtf8(QStringLiteral("abc"), 32), QByteArray("abc"));
+        QCOMPARE(presets::truncateUtf8(QStringLiteral("😀😀"), 6), QStringLiteral("😀").toUtf8());
+    }
+
+    void ownPresetsSortFirst() {
+        QTemporaryDir dir;
+        presets::Preset own;
+        own.id = presets::newId();
+        own.name = "Zzz";
+        own.category = presets::ownCategory();
+        own.bands = {{1000, 1, 1.41, 1}};
+        QVERIFY(presets::save(dir.path(), &own));
+        QVERIFY(own.path.endsWith(own.id + ".json"));
+        for (const QFileInfo &fi : QDir(kDataDir).entryInfoList({"*.json"}, QDir::Files))
+            QFile::copy(fi.absoluteFilePath(), dir.filePath(fi.fileName()));
+        const auto list = presets::loadDirectory(dir.path());
+        QCOMPARE(list.first().name, QStringLiteral("Zzz"));
+        QCOMPARE(list.size(), 5);
+    }
+
     void shortPresetIsPaddedWithDisabledBands() {
         const auto list = presets::loadDirectory(kDataDir);
         const presets::Preset *shortPreset = nullptr;
@@ -375,10 +409,15 @@ class BackendTests : public QObject {
 
     SimulatedTransport *sim = nullptr;
     Backend *backend = nullptr;
+    // A copy of the test presets: edits write own presets, never into the repo.
+    QTemporaryDir presetDir;
 
     void start() {
+        QDir().mkpath(presetDir.path());
+        for (const QFileInfo &fi : QDir(kDataDir).entryInfoList({"*.json"}, QDir::Files))
+            QFile::copy(fi.absoluteFilePath(), presetDir.filePath(fi.fileName()));
         Backend::Options o;
-        o.presetDirectory = kDataDir;
+        o.presetDirectory = presetDir.path();
         o.autoConnect = false;
         o.watchDevices = false;
         o.transportFactory = [this](const QString &, QObject *parent) -> Transport * {
@@ -396,6 +435,29 @@ private slots:
         delete backend;
         backend = nullptr;
         sim = nullptr;
+        for (const QFileInfo &fi : QDir(presetDir.path()).entryInfoList(QDir::Files)) QFile::remove(fi.absoluteFilePath());
+    }
+
+    // The files in the preset folder that an edit created.
+    QStringList ownFiles() {
+        QStringList out;
+        for (const QFileInfo &fi : QDir(presetDir.path()).entryInfoList({"*.json"}, QDir::Files))
+            if (!QFile::exists(kDataDir + "/" + fi.fileName())) out << fi.absoluteFilePath();
+        return out;
+    }
+    QByteArray fileBytes(const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    }
+    QVariantMap presetEntry(const QString &id) {
+        for (const QVariant &v : backend->presets())
+            if (v.toMap()["id"].toString() == id) return v.toMap();
+        return {};
+    }
+    // Waits until the quiet period has passed and the write has been acked.
+    void settle() {
+        QTest::qWait(200);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend->syncing(), 3000);
     }
 
     void connectFillsEveryProperty() {
@@ -438,18 +500,175 @@ private slots:
         sim->clearRecords();
         for (int i = 1; i <= 20; ++i) backend->setBand(4, 500, 0.5 * (i % 10), 1.41, 1, true);
         QVERIFY(backend->syncing());
-        QCOMPARE(backend->presetName(), QStringLiteral("Custom"));
+        QCOMPARE(backend->presetName(), QStringLiteral("My preset"));
         QTRY_VERIFY_WITH_TIMEOUT(!backend->syncing() && !packetsFor(sim, 16, 8).isEmpty(), 3000);
         QTest::qWait(300);
         const QList<Packet> sets = packetsFor(sim, 16, 8);
         QCOMPARE(sets.size(), 1);
-        QCOMPARE(sets[0].payload.size(), 7 + 160 + 23);
-        QCOMPARE(sets[0].payload.right(23), presets::customTail());
+        QCOMPARE(sets[0].payload.size(), 7 + 160 + 26);
+        // The speaker's preset is not one of the files, so the edit made "My preset".
+        const QString id = backend->presetId();
+        QCOMPARE(sets[0].payload.right(26), presets::tailFor(id, QStringLiteral("My preset")));
         // The write carries the last edit (i = 20 -> gain 0).
         QCOMPARE(getF32(sets[0].payload, 7 + 16 * 4 + 5), 0.0f);
-        QCOMPARE(sim->peqTail(), presets::customTail());
+        QCOMPARE(sim->peqTail(), presets::tailFor(id, QStringLiteral("My preset")));
+    }
+
+    void editingAnUnknownPresetMakesMyPreset() {
+        QCOMPARE(backend->presetName(), QStringLiteral("Warm"));  // the speaker's, not in the folder
+        backend->setBand(4, 500, 2, 1.41, 1, true);
+        QCOMPARE(backend->presetName(), QStringLiteral("My preset"));
+        const QString id = backend->presetId();
+        QVERIFY(QUuid::fromString(id) != QUuid() && id != "00000000-0000-0000-0000-000000000000");
+        QVERIFY(presetEntry(id)["own"].toBool());
+        QCOMPARE(presetEntry(id)["category"].toString(), QStringLiteral("Mine"));
+        settle();
+        QCOMPARE(ownFiles().size(), 1);
+        QVERIFY(ownFiles()[0].endsWith(id + ".json"));
+        // Another edit updates it in place: still one file, one preset, one name.
+        backend->setBand(4, 500, 3, 1.41, 1, true);
+        settle();
+        QCOMPARE(ownFiles().size(), 1);
+        QCOMPARE(backend->presets().size(), 5);
+        QCOMPARE(backend->presetId(), id);
+        // It round-trips through the loader, spare bands included.
+        backend->setBand(9, 16000, 0, 1.41, 1, false);
+        settle();
+        const auto list = presets::loadDirectory(presetDir.path());
+        QCOMPARE(list.first().id, id);
+        QCOMPARE(list.first().category, QStringLiteral("Mine"));
+        QCOMPARE(list.first().bands.size(), 10);
+        QCOMPARE(list.first().bands[4].gain, 3.0);
+        QVERIFY(list.first().bands[0].enabled);
+        QVERIFY(!list.first().bands[9].enabled);
+    }
+
+    void editingABundledPresetClonesIt() {
+        const QString music = QStringLiteral("11111111-2222-3333-4444-555555555555");  // "Short"
+        const QString original = presetDir.filePath("short.json");
+        const QByteArray before = fileBytes(original);
+        QVERIFY(!before.isEmpty());
+        backend->applyPreset(music);
+        settle();
+        QCOMPARE(backend->presetName(), QStringLiteral("Short"));
+        QVERIFY(ownFiles().isEmpty());  // applying alone writes nothing
+
+        sim->clearRecords();
+        backend->setBand(2, 125, 4, 1.41, 1, true);
+        QCOMPARE(backend->presetName(), QStringLiteral("Short copy"));
+        const QString id = backend->presetId();
+        QVERIFY(id != music);
+        settle();
+        QCOMPARE(ownFiles().size(), 1);
+        QCOMPARE(fileBytes(original), before);
+        const auto list = presets::loadDirectory(presetDir.path());
+        QCOMPARE(list.first().name, QStringLiteral("Short copy"));
+        QCOMPARE(list.first().category, QStringLiteral("Mine"));
+        QCOMPARE(list.first().bands[2].gain, 4.0);
+        QCOMPARE(list.first().preamp, -1.5);
+        // The speaker was told the copy's id and name.
+        QCOMPARE(sim->peqTail(), presets::tailFor(id, QStringLiteral("Short copy")));
+
+        // A second edit updates the same copy.
+        backend->setBand(2, 125, 5, 1.41, 1, true);
+        settle();
+        QCOMPARE(ownFiles().size(), 1);
+        QCOMPARE(backend->presetId(), id);
+        QCOMPARE(presets::loadDirectory(presetDir.path()).first().bands[2].gain, 5.0);
+        QCOMPARE(fileBytes(original), before);
+
+        // Applying the original again and editing makes a differently named copy.
+        backend->applyPreset(music);
+        settle();
+        backend->setPreamp(1);
+        QCOMPARE(backend->presetName(), QStringLiteral("Short copy 2"));
+        settle();
+        QCOMPARE(ownFiles().size(), 2);
+        // Own presets come first in the list.
+        const QVariantList shown = backend->presets();
+        QVERIFY(shown[0].toMap()["own"].toBool());
+        QVERIFY(shown[1].toMap()["own"].toBool());
+        QVERIFY(!shown[2].toMap()["own"].toBool());
+        QCOMPARE(shown[2].toMap()["category"].toString(), QStringLiteral("Main"));
+    }
+
+    void editsAreKeptWhenAnotherPresetIsApplied() {
+        backend->setBand(1, 62, 6, 1.41, 1, true);
+        const QString id = backend->presetId();
+        backend->applyPreset(QStringLiteral("11111111-2222-3333-4444-555555555555"));  // before the quiet period
+        settle();
+        QCOMPARE(ownFiles().size(), 1);
+        for (const auto &p : presets::loadDirectory(presetDir.path()))
+            if (p.id == id) QCOMPARE(p.bands[1].gain, 6.0);
+    }
+
+    void renameSavesAndResendsTheTail() {
+        backend->setBand(4, 500, 2, 1.41, 1, true);
+        const QString id = backend->presetId();
+        settle();
+        backend->renamePreset(id, QStringLiteral("  Bass heavy  "));
+        QCOMPARE(backend->presetName(), QStringLiteral("Bass heavy"));
+        QCOMPARE(presetEntry(id)["name"].toString(), QStringLiteral("Bass heavy"));
+        QCOMPARE(presets::loadDirectory(presetDir.path()).first().name, QStringLiteral("Bass heavy"));
+        settle();
+        QCOMPARE(sim->peqTail(), presets::tailFor(id, QStringLiteral("Bass heavy")));
+        // Empty names and bundled presets are refused; a taken name is made unique.
+        backend->renamePreset(id, QStringLiteral("   "));
+        QCOMPARE(backend->presetName(), QStringLiteral("Bass heavy"));
+        backend->renamePreset(QStringLiteral("11111111-2222-3333-4444-555555555555"), QStringLiteral("Hijack"));
+        QCOMPARE(presetEntry(QStringLiteral("11111111-2222-3333-4444-555555555555"))["name"].toString(), QStringLiteral("Short"));
+        backend->renamePreset(id, QStringLiteral("music"));
+        QCOMPARE(backend->presetName(), QStringLiteral("music 2"));
+        backend->renamePreset(id, QStringLiteral("music 2"));  // its own name is not a clash
+        QCOMPARE(backend->presetName(), QStringLiteral("music 2"));
+        settle();
+    }
+
+    // Bypassed, the curve is flat but enabledCurve still shows the bands.
+    void bypassKeepsTheEnabledCurve() {
+        backend->setBand(4, 500, 6, 1.41, 1, true);
+        auto peak = [](const QVariantList &c) { double m = 0; for (const QVariant &v : c) m = qMax(m, qAbs(v.toDouble())); return m; };
+        QCOMPARE(backend->enabledCurve(), backend->curve());
+        QVERIFY(peak(backend->curve()) > 5);
+        backend->setPeqEnabled(false);
+        QTRY_VERIFY(!backend->peqEnabled());
+        QCOMPARE(peak(backend->curve()), 0.0);
+        QVERIFY(peak(backend->enabledCurve()) > 5);
+        backend->setPeqEnabled(true);
+        settle();
+    }
+
+    void deleteRemovesTheFileAndGoesCustom() {
+        backend->setBand(4, 500, 2, 1.41, 1, true);
+        const QString id = backend->presetId();
+        settle();
+        QCOMPARE(ownFiles().size(), 1);
+        backend->deletePreset(QStringLiteral("11111111-2222-3333-4444-555555555555"));  // bundled: refused
+        QCOMPARE(backend->presets().size(), 5);
+        sim->clearRecords();
+        backend->deletePreset(id);
+        QVERIFY(ownFiles().isEmpty());
+        QCOMPARE(backend->presets().size(), 4);
         QCOMPARE(backend->presetName(), QStringLiteral("Custom"));
         QCOMPARE(backend->presetId(), QStringLiteral("00000000-0000-0000-0000-000000000000"));
+        // The speaker is told the bands are nobody's preset any more.
+        settle();
+        QCOMPARE(sim->peqTail(), presets::customTail());
+        QCOMPARE(backend->presetName(), QStringLiteral("Custom"));
+        QVERIFY(ownFiles().isEmpty());  // and no new preset came of it
+        QVERIFY(QFile::exists(presetDir.filePath("short.json")));
+    }
+
+    void longNamesAreShortenedOnlyInTheTail() {
+        backend->setBand(4, 500, 2, 1.41, 1, true);
+        const QString id = backend->presetId();
+        backend->renamePreset(id, QStringLiteral("A rather long name that does not fit the tail"));
+        settle();
+        QCOMPARE(sim->peqTail().size(), 17 + 32);
+        // The speaker's echo carries the shortened name; the list keeps the full one.
+        QTest::qWait(100);
+        QCOMPARE(backend->presetId(), id);
+        QCOMPARE(backend->presetName(), QStringLiteral("A rather long name that does not fit the tail"));
     }
 
     void editsAreClampedToTheLimits() {

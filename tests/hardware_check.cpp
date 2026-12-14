@@ -176,8 +176,11 @@ int main(int argc, char *argv[]) {
             b.setBand(4, band["frequency"].toDouble(), g + 0.2 * i, band["q"].toDouble(), band["filter"].toInt(), band["enabled"].toBool());
         const bool ok = reread(b);
         const double now = b.bands().at(4).toMap()["gain"].toDouble();
-        check(ok && qAbs(now - (g + 1.0)) < 0.01 && b.presetName() == "Custom",
+        // The edit lands in an own preset (a copy of the active one); remove it again.
+        const bool own = b.presetId() != "00000000-0000-0000-0000-000000000000";
+        check(ok && qAbs(now - (g + 1.0)) < 0.01 && own,
               QString("band 5 gain %1 -> %2, preset %3").arg(g).arg(now).arg(b.presetName()));
+        b.deletePreset(b.presetId());
         if (failures) goto restore;
     }
 

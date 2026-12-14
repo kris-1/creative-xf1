@@ -10,9 +10,13 @@ Rectangle {
     readonly property alias searchField: search
     readonly property var all: backend.presets
     readonly property string query: search.text.trim().toLowerCase()
+    // The preset whose row asks before deleting. Kept here, by id, because
+    // the rows are rebuilt whenever the list changes (a save, a rename).
+    property string confirmingId: ""
 
     function categoryName(c) {
         switch (c) {
+        case "Mine": return qsTr("My presets")
         case "Main": return qsTr("Main")
         case "Music": return qsTr("Music")
         case "Game Genre": return qsTr("Game Genre")
@@ -29,12 +33,43 @@ Rectangle {
         shown.clear()
         for (const p of all) {
             if (query !== "" && p.name.toLowerCase().indexOf(query) < 0) continue
-            shown.append({ pid: p.id, name: p.name, category: p.category, bandCount: p.bandCount })
+            shown.append({ pid: p.id, name: p.name, category: p.category, bandCount: p.bandCount, own: p.own })
         }
     }
     onAllChanged: rebuild()
     onQueryChanged: rebuild()
     Component.onCompleted: rebuild()
+
+    // A small line icon for the row actions.
+    component Glyph: Canvas {
+        id: glyph
+        property string kind: "pencil"
+        width: 14
+        height: 14
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.strokeStyle = Qt.alpha(theme.foreground, 0.75)
+            ctx.lineWidth = 1.4
+            ctx.lineCap = "round"
+            ctx.lineJoin = "round"
+            ctx.beginPath()
+            if (kind === "pencil") {
+                ctx.moveTo(2.5, 11.5); ctx.lineTo(3.3, 8.5); ctx.lineTo(9.3, 2.5)
+                ctx.lineTo(11.5, 4.7); ctx.lineTo(5.5, 10.7); ctx.closePath()
+                ctx.moveTo(8, 3.8); ctx.lineTo(10.2, 6)
+            } else {
+                ctx.moveTo(2.5, 4); ctx.lineTo(11.5, 4)
+                ctx.moveTo(5.5, 4); ctx.lineTo(5.5, 2.5); ctx.lineTo(8.5, 2.5); ctx.lineTo(8.5, 4)
+                ctx.moveTo(3.8, 4); ctx.lineTo(4.4, 11.5); ctx.lineTo(9.6, 11.5); ctx.lineTo(10.2, 4)
+            }
+            ctx.stroke()
+        }
+        Connections {
+            target: theme
+            function onChanged() { glyph.requestPaint() }
+        }
+    }
 
     Rectangle {
         anchors.left: parent.left
@@ -133,7 +168,27 @@ Rectangle {
                 required property string pid
                 required property string name
                 required property int bandCount
+                required property bool own
                 readonly property bool current: pid === backend.presetId
+                // Own presets: the name turns into a field, or the row asks
+                // before deleting.
+                property bool renaming: false
+                readonly property bool confirming: root.confirmingId === pid
+                readonly property bool showActions: own && !renaming && !confirming && (hover.hovered || current)
+                function startRename() {
+                    if (confirming) root.confirmingId = ""
+                    renaming = true
+                    rename.text = name
+                    rename.forceActiveFocus()
+                    rename.selectAll()
+                }
+                function endRename(save) {
+                    const text = rename.text
+                    renaming = false
+                    // Hand the keyboard back, or the window's keys stay off.
+                    Window.window.contentItem.forceActiveFocus()
+                    if (save) backend.renamePreset(pid, text)
+                }
                 width: ListView.view.width
                 height: 38
                 radius: Math.min(6, theme.radius)
@@ -151,9 +206,11 @@ Rectangle {
                     color: theme.accent
                 }
                 Label {
+                    id: nameLabel
+                    visible: !row.renaming && !row.confirming
                     anchors.left: parent.left
                     anchors.leftMargin: 14
-                    anchors.right: tick.left
+                    anchors.right: row.showActions ? actions.left : tick.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.name
@@ -163,10 +220,97 @@ Rectangle {
                     font.weight: row.current ? Font.DemiBold : Font.Normal
                     color: row.current ? theme.accent : theme.foreground
                 }
+                TextField {
+                    id: rename
+                    visible: row.renaming
+                    anchors.left: parent.left
+                    anchors.leftMargin: 8
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: 14
+                    selectByMouse: true
+                    topPadding: 4
+                    bottomPadding: 4
+                    leftPadding: 8
+                    rightPadding: 8
+                    Material.roundedScale: theme.radius
+                    background: Rectangle {
+                        implicitHeight: 28
+                        radius: Math.min(6, theme.radius)
+                        color: Qt.alpha(theme.accent, 0.10)
+                        border.width: 1
+                        border.color: theme.accent
+                    }
+                    onAccepted: row.endRename(true)
+                    Keys.onEscapePressed: row.endRename(false)
+                    // Clicking elsewhere abandons the rename.
+                    onActiveFocusChanged: if (!activeFocus && row.renaming) row.renaming = false
+                }
+                // Rename and delete, for own presets.
+                Row {
+                    id: actions
+                    visible: row.showActions
+                    anchors.right: tick.visible ? tick.left : parent.right
+                    anchors.rightMargin: tick.visible ? 6 : 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    IconButton {
+                        objectName: "renamePreset"
+                        size: 28
+                        tip: qsTr("Rename")
+                        onClicked: row.startRename()
+                        contentItem: Item { Glyph { anchors.centerIn: parent; kind: "pencil" } }
+                    }
+                    IconButton {
+                        objectName: "deletePreset"
+                        size: 28
+                        tip: qsTr("Delete")
+                        onClicked: root.confirmingId = row.pid
+                        contentItem: Item { Glyph { anchors.centerIn: parent; kind: "trash" } }
+                    }
+                }
+                // The inline confirmation.
+                RowLayout {
+                    visible: row.confirming
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 6
+                    spacing: 2
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Delete?")
+                        elide: Text.ElideRight
+                        font.pixelSize: 14
+                    }
+                    Button {
+                        objectName: "confirmDelete"
+                        focusPolicy: Qt.NoFocus
+                        flat: true
+                        implicitHeight: 30
+                        horizontalPadding: 10
+                        font.pixelSize: 13
+                        Material.roundedScale: theme.radius
+                        Material.foreground: theme.colors.red || theme.foreground
+                        text: qsTr("Delete")
+                        onClicked: { const id = row.pid; root.confirmingId = ""; backend.deletePreset(id) }
+                    }
+                    Button {
+                        objectName: "cancelDelete"
+                        focusPolicy: Qt.NoFocus
+                        flat: true
+                        implicitHeight: 30
+                        horizontalPadding: 10
+                        font.pixelSize: 13
+                        Material.roundedScale: theme.radius
+                        text: qsTr("Cancel")
+                        onClicked: root.confirmingId = ""
+                    }
+                }
                 // A check mark for the active preset.
                 Canvas {
                     id: tick
-                    visible: row.current
+                    visible: row.current && !row.renaming && !row.confirming
                     anchors.right: parent.right
                     anchors.rightMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
@@ -190,8 +334,15 @@ Rectangle {
                         function onChanged() { tick.requestPaint() }
                     }
                 }
-                HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { id: tap; onTapped: backend.applyPreset(row.pid) }
+                HoverHandler { id: hover; cursorShape: row.renaming ? Qt.IBeamCursor : Qt.PointingHandCursor }
+                // Only the name area applies the preset, so the action
+                // buttons do not; a double click on an own preset renames it.
+                TapHandler {
+                    id: tap
+                    enabled: !row.renaming && !row.confirming
+                    onTapped: if (tap.point.position.x < (row.showActions ? actions.x : tick.x)) backend.applyPreset(row.pid)
+                    onDoubleTapped: if (row.own && tap.point.position.x < (row.showActions ? actions.x : tick.x)) row.startRename()
+                }
             }
         }
 

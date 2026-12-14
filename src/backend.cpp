@@ -125,9 +125,10 @@ struct Backend::Private {
     QString presetName, presetId;
     Limits limits;
 
-    QVariantList freqs, curve, bandCurves, presetList;
+    QVariantList freqs, curve, enabledCurve, bandCurves, presetList;
     QList<presets::Preset> presetData;
     QString presetDir;
+    bool savePending = false;  // the active own preset has edits not yet in its file
 
     Transport *tr = nullptr;
     CtLink *link = nullptr;
@@ -157,6 +158,7 @@ struct Backend::Private {
 
     void recomputeCurves() {
         curve = toVariantList(eq::totalCurve(preamp, bands, peqEnabled));
+        enabledCurve = peqEnabled ? curve : toVariantList(eq::totalCurve(preamp, bands, true));
         bandCurves.clear();
         for (const eq::Band &b : bands) bandCurves << QVariant::fromValue(toVariantList(eq::bandCurve(b)));
         emit q->curveChanged();
@@ -184,6 +186,7 @@ struct Backend::Private {
     // would never happen and the BLE link would be left open.
     void teardown(bool now = false) {
         ++generation;
+        flushSave();  // an edit still waiting for its quiet period is kept
         coalesce.stop();
         pendingWrites = peqInFlight = volumeWrites = 0;
         timeouts = 0;
@@ -398,7 +401,9 @@ struct Backend::Private {
         QString id, name;
         if (presets::parseTail(p.mid(7 + 16 * n), &id, &name)) {
             presetId = id;
-            presetName = name;
+            const presets::Preset *known = find(id);
+            // The tail's name may be shortened; an own preset has its full one.
+            presetName = known && presets::isOwn(*known) ? known->name : name;
         } else {
             presetId.clear();
             presetName.clear();
@@ -412,14 +417,90 @@ struct Backend::Private {
         get(16, opPayload(4), [this](const Reply &r) { if (r.ok()) applyReply(16, r.payload, false); });
     }
 
+    // ---- own presets ----------------------------------------------------
+    presets::Preset *find(const QString &id) {
+        for (presets::Preset &p : presetData)
+            if (p.id.compare(id, Qt::CaseInsensitive) == 0) return &p;
+        return nullptr;
+    }
+
+    // `base` made unique among all preset names (case-insensitively) by
+    // appending " 2", " 3", ...; the preset `exceptId` does not count. Capped
+    // below the loader's 255-byte limit, which would drop the file otherwise.
+    QString uniqueName(const QString &base, const QString &exceptId = QString()) {
+        const QString root = QString::fromUtf8(presets::truncateUtf8(base, 240));
+        auto taken = [&](const QString &n) {
+            for (const presets::Preset &p : presetData)
+                if (p.id.compare(exceptId, Qt::CaseInsensitive) != 0 && p.name.compare(n, Qt::CaseInsensitive) == 0) return true;
+            return false;
+        };
+        QString name = root;
+        for (int i = 2; taken(name); ++i) name = root + QLatin1Char(' ') + QString::number(i);
+        return name;
+    }
+
+    void rebuildList() {
+        presetList.clear();
+        for (const presets::Preset &p : presetData)
+            presetList << QVariantMap{{QStringLiteral("id"), p.id}, {QStringLiteral("name"), p.name}, {QStringLiteral("category"), p.category},
+                                      {QStringLiteral("order"), p.order}, {QStringLiteral("bandCount"), int(p.bands.size())},
+                                      {QStringLiteral("own"), presets::isOwn(p)}};
+        emit q->presetsChanged();
+    }
+
+    // The tail the speaker stores for the active preset: an own preset's id
+    // and (shortened) name, "Custom" for anything else.
+    QByteArray activeTail() {
+        const presets::Preset *p = find(presetId);
+        return p && presets::isOwn(*p) ? presets::tailFor(p->id, p->name, presets::kOwnTailNameBytes) : presets::customTail();
+    }
+
+    // The active preset to write the edit into: itself when it is an own one,
+    // else a new own preset (a copy of a bundled one, or "My preset" when the
+    // state is Custom or an id the app does not know). Bundled files are
+    // never touched.
+    presets::Preset *ownForEdit() {
+        presets::Preset *p = find(presetId);
+        if (p && presets::isOwn(*p)) return p;
+        presets::Preset own;
+        own.id = presets::newId();
+        own.name = uniqueName(p ? Backend::tr("%1 copy").arg(p->name) : Backend::tr("My preset"));
+        own.category = presets::ownCategory();
+        presetData.append(own);
+        presets::sortPresets(presetData);
+        presetId = own.id;
+        presetName = own.name;
+        rebuildList();
+        return find(own.id);
+    }
+
+    void storeStateIn(presets::Preset *p) {
+        p->preamp = preamp;
+        p->bands.clear();
+        for (const eq::Band &b : bands) p->bands.append({b.frequency, b.gain, b.q, b.filter, b.enabled});
+    }
+
+    // Writes the active own preset's file if edits are waiting.
+    void flushSave() {
+        if (!savePending) return;
+        savePending = false;
+        presets::Preset *p = find(presetId);
+        if (p && presets::isOwn(*p) && !presets::save(presetDir, p))
+            qWarning("could not save preset %s in %s", qPrintable(p->id), qPrintable(presetDir));
+    }
+
     // ---- EQ writes ------------------------------------------------------
     void markCustom() {
         presetName = QStringLiteral("Custom");
         presetId = kZeroUuid;
     }
 
+    // An edit never overwrites a preset it did not create: it lands in an own
+    // preset, which is saved once the edits settle (same quiet period as the
+    // write to the speaker, so dragging does not write a file per move).
     void editedLocally() {
-        markCustom();
+        storeStateIn(ownForEdit());
+        savePending = true;
         recomputeCurves();
         emit q->peqChanged();
         coalesce.start();  // restarts the quiet period
@@ -427,12 +508,13 @@ struct Backend::Private {
     }
 
     void flushEdit() {
+        flushSave();
         if (!isConnected()) {
             updateSyncing();
             return;
         }
         ++peqInFlight;
-        request(true, 16, presets::buildSetPayload(preamp, bands, presets::customTail()), [this](const Reply &r) {
+        request(true, 16, presets::buildSetPayload(preamp, bands, activeTail()), [this](const Reply &r) {
             --peqInFlight;
             if (!r.ok()) refreshPeq();
             updateSyncing();
@@ -441,12 +523,9 @@ struct Backend::Private {
     }
 
     void reloadPresets() {
+        flushSave();
         presetData = presets::loadDirectory(presetDir);
-        presetList.clear();
-        for (const presets::Preset &p : presetData)
-            presetList << QVariantMap{{QStringLiteral("id"), p.id}, {QStringLiteral("name"), p.name}, {QStringLiteral("category"), p.category},
-                                      {QStringLiteral("order"), p.order}, {QStringLiteral("bandCount"), int(p.bands.size())}};
-        emit q->presetsChanged();
+        rebuildList();
     }
 
     void tryHotplug() {
@@ -513,6 +592,7 @@ QString Backend::presetId() const { return d->presetId; }
 QVariantMap Backend::peqLimits() const { return toMap(d->limits); }
 QVariantList Backend::curveFrequencies() const { return d->freqs; }
 QVariantList Backend::curve() const { return d->curve; }
+QVariantList Backend::enabledCurve() const { return d->enabledCurve; }
 QVariantList Backend::bandCurves() const { return d->bandCurves; }
 QVariantList Backend::presets() const { return d->presetList; }
 QString Backend::presetDirectory() const { return d->presetDir; }
@@ -614,9 +694,7 @@ void Backend::setPreamp(double gain) {
 
 void Backend::applyPreset(const QString &id) {
     if (!d->isConnected() || d->bands.isEmpty()) return;
-    const presets::Preset *preset = nullptr;
-    for (const presets::Preset &p : d->presetData)
-        if (p.id.compare(id, Qt::CaseInsensitive) == 0) preset = &p;
+    const presets::Preset *preset = d->find(id);
     if (!preset || preset->bands.size() > d->bands.size()) return;
     for (const presets::PresetBand &pb : preset->bands)
         if (!(pb.filter & d->limits.filters)) return;  // a filter this speaker cannot do
@@ -628,7 +706,9 @@ void Backend::applyPreset(const QString &id) {
         pb.gain = clampTo(pb.gain, l.gainMin, l.gainMax);
         pb.q = clampTo(pb.q, l.qMin, l.qMax);
     }
-    // The preset replaces any edit still waiting for its quiet period.
+    // The preset replaces any edit still waiting for its quiet period; the
+    // edit itself is kept in the own preset it belongs to.
+    d->flushSave();
     d->coalesce.stop();
     d->bands = presets::bandsForDevice(p, d->bands);
     d->preamp = clampTo(p.preamp, l.preampMin, l.preampMax);
@@ -638,7 +718,7 @@ void Backend::applyPreset(const QString &id) {
     emit peqChanged();
 
     ++d->peqInFlight;
-    d->request(true, 16, presets::buildSetPayload(d->preamp, d->bands, presets::tailFor(p.id, p.name)), [this](const Reply &r) {
+    d->request(true, 16, presets::buildSetPayload(d->preamp, d->bands, presets::isOwn(p) ? presets::tailFor(p.id, p.name, presets::kOwnTailNameBytes) : presets::tailFor(p.id, p.name)), [this](const Reply &r) {
         --d->peqInFlight;
         if (!r.ok()) d->refreshPeq();
         d->updateSyncing();
@@ -648,4 +728,48 @@ void Backend::applyPreset(const QString &id) {
 
 void Backend::reloadPresets() {
     d->reloadPresets();
+}
+
+void Backend::renamePreset(const QString &id, const QString &name) {
+    presets::Preset *p = d->find(id);
+    const QString trimmed = name.trimmed();
+    if (!p || !presets::isOwn(*p) || trimmed.isEmpty()) return;
+    p->name = d->uniqueName(trimmed, p->id);
+    if (d->savePending && p->id == d->presetId) d->storeStateIn(p);
+    d->savePending = false;
+    if (!presets::save(d->presetDir, p)) qWarning("could not save preset %s in %s", qPrintable(p->id), qPrintable(d->presetDir));
+    presets::sortPresets(d->presetData);
+    d->rebuildList();
+    if (p->id.compare(d->presetId, Qt::CaseInsensitive) == 0) {
+        d->presetName = p->name;
+        emit peqChanged();
+        // The speaker keeps the name: send the bands again with the new tail.
+        d->coalesce.start();
+        d->updateSyncing();
+    }
+}
+
+void Backend::deletePreset(const QString &id) {
+    presets::Preset *p = d->find(id);
+    if (!p || !presets::isOwn(*p)) return;
+    const bool active = p->id.compare(d->presetId, Qt::CaseInsensitive) == 0;
+    if (!presets::remove(d->presetDir, *p)) {
+        qWarning("could not delete preset %s in %s", qPrintable(p->id), qPrintable(d->presetDir));
+        return;
+    }
+    // p points into the list being changed: compare against a copy.
+    const QString removed = p->id;
+    d->presetData.removeIf([&](const presets::Preset &x) { return x.id == removed; });
+    d->rebuildList();
+    if (active) {
+        // The bands stay as they are, but are nobody's preset now. The
+        // speaker still holds the deleted preset's id and name (and its echo
+        // of an earlier write may still be on its way), so the same bands go
+        // to it again as Custom.
+        d->savePending = false;
+        d->markCustom();
+        emit peqChanged();
+        d->coalesce.start();
+        d->updateSyncing();
+    }
 }

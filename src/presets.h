@@ -14,6 +14,9 @@ struct PresetBand {
     double gain;
     double q;
     int filter;
+    // Own presets keep the device's spare bands; the official format has no
+    // such field, so it is written (as false) only for a disabled band.
+    bool enabled = true;
 };
 
 struct Preset {
@@ -23,16 +26,34 @@ struct Preset {
     int order = 0;
     double preamp = 0;
     QList<PresetBand> bands;
+    QString path;  // the file it was read from; empty for one not saved yet
 };
+
+// The category of the user's own presets: the only ones the app writes.
+QString ownCategory();
+inline bool isOwn(const Preset &p) { return p.category == ownCategory(); }
 
 // ~/.local/share/creative-xf1/presets unless CREATIVE_XF1_PRESET_DIR is set.
 QString defaultDirectory();
 // Reads every *.json in dir (not recursive), skips invalid files, sorts by
-// category (Main, Music, Game Genre, Game Title, others), order, name.
+// category (Mine, Main, Music, Game Genre, Game Title, others), order, name.
 QList<Preset> loadDirectory(const QString &dir);
+void sortPresets(QList<Preset> &list);
+// A fresh UUID in the form the files use (lower case, no braces).
+QString newId();
+// Writes the preset as <dir>/<id>.json (or to its own path) atomically and
+// sets its path; false when the file could not be written.
+bool save(const QString &dir, Preset *preset);
+// Deletes the preset's file (a missing file counts as deleted).
+bool remove(const QString &dir, const Preset &preset);
+// The name cut to at most maxBytes of UTF-8, never inside a character.
+QByteArray truncateUtf8(const QString &name, int maxBytes);
+// Longest name an own preset sends to the speaker in its tail.
+constexpr int kOwnTailNameBytes = 32;
 
-// The preset tail: UUID with its bytes fully reversed, u8 length, ASCII name.
-QByteArray tailFor(const QString &uuid, const QString &name);
+// The preset tail: UUID with its bytes fully reversed, u8 length, UTF-8 name
+// (cut to maxBytes; the speaker's own names are ASCII).
+QByteArray tailFor(const QString &uuid, const QString &name, int maxBytes = 255);
 QByteArray customTail();
 // Inverse of tailFor(); returns false when the tail is too short.
 bool parseTail(const QByteArray &tail, QString *uuid, QString *name);

@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <QtQuickTest/quicktest.h>
 
 #include "backend.h"
 #include "simulatedtransport.h"
@@ -38,6 +39,20 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
         if (child->objectName() == name)
             return child;
         if (auto *found = item(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
+// The first item of that name that is on screen (rows on their way out of a
+// list keep their names a moment longer).
+QQuickItem *visibleItem(QQuickItem *from, const QString &name) {
+    for (auto *child : from->childItems()) {
+        if (!child->isVisible())
+            continue;
+        if (child->objectName() == name)
+            return child;
+        if (auto *found = visibleItem(child, name))
             return found;
     }
     return nullptr;
@@ -457,8 +472,9 @@ private slots:
         const bool muted = w.backend.muted();
         QTest::keyClick(window, Qt::Key_M);
         QCOMPARE(w.backend.muted(), !muted);
+        // The speaker's echo of the first press may still be on its way.
         QTest::keyClick(window, Qt::Key_M);
-        QCOMPARE(w.backend.muted(), muted);
+        QTRY_COMPARE(w.backend.muted(), muted);
 
         // D cycles the desktop mode 1 -> 2 -> 4 -> 1.
         w.backend.setDesktopMode(4);
@@ -485,6 +501,79 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
 
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    // An edit makes an own preset; its row renames (the field takes the keys
+    // from the window's shortcuts) and deletes with an inline confirmation.
+    void ownPresetRowRenamesAndDeletes() {
+        Window w(this);
+        auto *window = w.window;
+        QTRY_COMPARE(w.backend.state(), QString("connected"));
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_COMPARE(w.backend.presetName(), QString("My preset"));
+        const QString id = w.backend.presetId();
+
+        // Rows are rebuilt when the list changes and their actions are laid
+        // out at the next polish, so a click may land on a row on its way
+        // out: press the visible button again until its effect shows.
+        auto press = [&](const char *name) {
+            // Waiting runs the event loop, which may delete a row: look after.
+            if (!QQuickTest::qWaitForPolish(window)) return;
+            QQuickItem *button = visibleItem(window->contentItem(), name);
+            if (!button) return;
+            QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        };
+        auto shown = [&](const char *name) { return visibleItem(window->contentItem(), name) != nullptr; };
+        auto typing = [&] { return window->property("typing").toBool(); };
+
+        QTRY_VERIFY(typing() || (press("renamePreset"), false));
+        // Letters go to the field, not to the shortcuts (Q would quit).
+        for (const char ch : QByteArray("Q x")) QTest::keyClick(window, ch);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(w.backend.presetName(), QString("Q x"));
+        QTRY_VERIFY(!typing());
+
+        // Escape leaves the name alone.
+        QTRY_VERIFY(typing() || (press("renamePreset"), false));
+        for (const char ch : QByteArray("zzz")) QTest::keyClick(window, ch);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!typing());
+        QCOMPARE(w.backend.presetName(), QString("Q x"));
+
+        // Cancel keeps it, Delete removes it.
+        QTRY_VERIFY(shown("cancelDelete") || (press("deletePreset"), false));
+        QTRY_VERIFY(!shown("cancelDelete") || (press("cancelDelete"), false));
+        QCOMPARE(w.backend.presetId(), id);
+        QTRY_VERIFY(shown("confirmDelete") || (press("deletePreset"), false));
+        QTRY_VERIFY(w.backend.presetName() == "Custom" || (press("confirmDelete"), false));
+        QTRY_COMPARE(w.backend.presetName(), QString("Custom"));
+        QVERIFY(QDir(w.dir.path() + "/presets").entryList({"*.json"}).isEmpty());
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    // A node follows the mouse for the whole drag: frequency across, gain up.
+    void graphNodeDragsWithTheMouse() {
+        Window w(this);
+        auto *window = w.window;
+        QTRY_COMPARE(w.backend.state(), QString("connected"));
+        QQuickItem *node = nullptr;
+        QTRY_VERIFY((node = visibleItem(window->contentItem(), "node4")));
+        QVERIFY(QQuickTest::qWaitForPolish(window));
+        const QVariantMap before = w.backend.bands().at(4).toMap();
+        QPoint p = node->mapToScene(QPointF(node->width() / 2, node->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, p);
+        for (int i = 0; i < 12; ++i) {
+            p += QPoint(6, -5);
+            QTest::mouseMove(window, p);
+        }
+        QTest::mouseRelease(window, Qt::LeftButton, {}, p);
+        const QVariantMap after = w.backend.bands().at(4).toMap();
+        // Twelve steps, not one: well past a single step's change.
+        QVERIFY2(after["gain"].toDouble() - before["gain"].toDouble() > 2.0,
+                 qPrintable(QString("gain %1 -> %2").arg(before["gain"].toDouble()).arg(after["gain"].toDouble())));
+        QVERIFY2(after["frequency"].toDouble() > before["frequency"].toDouble() * 1.3,
+                 qPrintable(QString("frequency %1 -> %2").arg(before["frequency"].toDouble()).arg(after["frequency"].toDouble())));
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

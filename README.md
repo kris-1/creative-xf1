@@ -67,6 +67,11 @@ needs no app running in the background.
   The mouse wheel over a node changes its Q; a double click resets its gain.
 - The band cards under the graph select a band; the inspector below them has
   exact fields for frequency, gain and Q, the filter type, and the preamp.
+- Editing never overwrites a preset. The first change to a preset makes a copy
+  ("Warm copy") under *My presets*, which becomes the active one and is saved
+  automatically as you keep editing; a change with no preset active makes "My
+  preset". On your own presets, the pencil (or a double click on the name)
+  renames and the bin deletes, after a confirmation in the row.
 - Presets are JSON files in `~/.local/share/creative-xf1/presets/` (the panel
   shows the folder when it is empty); drop files there and press "Reload
   presets". See *Presets* below.
@@ -103,6 +108,11 @@ mkdir -p ~/.local/share/creative-xf1/presets
 unzip -j -o your.apk 'assets/flutter_assets/assets/eqpreset/generalPEQ/*.json' \
   -d ~/.local/share/creative-xf1/presets
 ```
+
+Your own presets (category `Mine`, shown first as *My presets*) are written by
+the app as `<uuid>.json` in the same folder; a band switched off is saved with
+`"Enabled": false`. The speaker remembers the name (the first 32 bytes of it) and
+the app recognizes the preset again by its id on the next connection.
 
 You can also write your own files in the same format: `presets/` in this
 repository has a few made-up ones to start from (copy them into the folder).

@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test QuickTest)
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
@@ -29,7 +29,7 @@ target_compile_definitions(creative-xf1 PRIVATE APP_VERSION="${PROJECT_VERSION}"
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
 add_executable(creative-xf1_tests tests/creative-xf1_tests.cpp src/resources.qrc)
-target_link_libraries(creative-xf1_tests PRIVATE creative-xf1_core Qt6::Test)
+target_link_libraries(creative-xf1_tests PRIVATE creative-xf1_core Qt6::Test Qt6::QuickTest)
 add_test(NAME creative-xf1_tests COMMAND creative-xf1_tests)
 set_tests_properties(creative-xf1_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 

@@ -60,8 +60,10 @@ class Backend : public QObject {
     //    filter:int (1 peaking, 0x40 highShelf, 0x80 lowShelf, 4 lowPass,
     //                8 bandPass, 0x10 allPass), enabled:bool }]
     Q_PROPERTY(QVariantList bands READ bands NOTIFY peqChanged)
-    // Name and UUID of the preset the speaker reports ("Custom" + all-zero
-    // UUID after a manual edit).
+    // Name and UUID of the active preset: the one the speaker reports, or the
+    // own preset an edit went into. "Custom" + all-zero UUID only when there
+    // is none (after deleting the active own preset); an edit then makes a new
+    // own preset "My preset".
     Q_PROPERTY(QString presetName READ presetName NOTIFY peqChanged)
     Q_PROPERTY(QString presetId READ presetId NOTIFY peqChanged)
     // { preampMin, preampMax, preampStep, frequencyMin, frequencyMax,
@@ -74,13 +76,17 @@ class Backend : public QObject {
     // Total response in dB at curveFrequencies (preamp included; flat 0 when
     // the PEQ is disabled).
     Q_PROPERTY(QVariantList curve READ curve NOTIFY curveChanged)
+    // The same with the PEQ on, whatever its switch: what turning it on
+    // would give, drawn while it is bypassed.
+    Q_PROPERTY(QVariantList enabledCurve READ enabledCurve NOTIFY curveChanged)
     // One list per band: that band's own response in dB at curveFrequencies.
     Q_PROPERTY(QVariantList bandCurves READ bandCurves NOTIFY curveChanged)
 
     // --- Presets (Nexus JSON files, see README) ---------------------------
-    // [{ id:string (UUID), name:string, category:string ("Main", "Music",
-    //    "Game Genre", "Game Title"), order:int, bandCount:int }],
-    // sorted by category then order/name.
+    // [{ id:string (UUID), name:string, category:string ("Mine" = the user's
+    //    own presets, "Main", "Music", "Game Genre", "Game Title"), order:int,
+    //    bandCount:int, own:bool (category "Mine": may be renamed/deleted) }],
+    // sorted by category (Mine first) then order/name.
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     // Where presets are read from (shown in the empty state).
     Q_PROPERTY(QString presetDirectory READ presetDirectory CONSTANT)
@@ -129,6 +135,7 @@ public:
 
     QVariantList curveFrequencies() const;
     QVariantList curve() const;
+    QVariantList enabledCurve() const;
     QVariantList bandCurves() const;
 
     QVariantList presets() const;
@@ -146,14 +153,25 @@ public:
     Q_INVOKABLE void setPeqEnabled(bool enabled);
 
     // EQ edits are coalesced: the speaker gets one write ~120 ms after the
-    // last change, with the "Custom" preset tail, so dragging a node is
-    // smooth. Values are clamped to peqLimits.
+    // last change, so dragging a node is smooth. Values are clamped to
+    // peqLimits. An edit never changes a bundled preset: the first one makes
+    // an own preset ("<name> copy", or "My preset" from Custom/unknown) that
+    // becomes the active one; later edits update it, and its file is written
+    // after the same quiet period. The speaker gets the own preset's id and
+    // name (at most 32 bytes of UTF-8) as the tail.
     Q_INVOKABLE void setBand(int index, double frequency, double gain, double q, int filter, bool enabled);
     Q_INVOKABLE void setPreamp(double gain);
     // Sends the preset's bands with its own UUID and name.
     Q_INVOKABLE void applyPreset(const QString &id);
     // Re-reads the preset directory.
     Q_INVOKABLE void reloadPresets();
+    // Own presets only (others are ignored). A name is trimmed, must not be
+    // empty, and is made unique. Renaming the active preset resends the PEQ so
+    // the speaker stores the new name.
+    Q_INVOKABLE void renamePreset(const QString &id, const QString &name);
+    // Removes the file. If it was active the state becomes "Custom"; nothing
+    // is sent to the speaker.
+    Q_INVOKABLE void deletePreset(const QString &id);
 
 signals:
     void stateChanged();

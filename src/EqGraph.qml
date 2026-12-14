@@ -119,6 +119,9 @@ Item {
     readonly property var linePts: polyline(shownCurve, plotW, plotH, false)
     readonly property var fillPts: polyline(shownCurve, plotW, plotH, true)
     readonly property var bandPts: polyline(shownBand, plotW, plotH, true)
+    // While bypassed: the curve the equalizer would give, dashed.
+    readonly property var enabledPts: active || freqs.length !== backend.enabledCurve.length
+                                      ? [] : polyline(backend.enabledCurve, plotW, plotH, false)
 
     // --- Axes ---------------------------------------------------------------
     Repeater {
@@ -213,6 +216,18 @@ Item {
                     fillColor: Qt.alpha(theme.accent, 0.15)
                     PathPolyline { path: root.bandPts }
                 }
+                // Bypassed: what the equalizer would do, dashed over the flat
+                // line of what plays, so the switch's effect shows.
+                ShapePath {
+                    strokeWidth: 2
+                    strokeColor: root.enabledPts.length ? theme.accent : "transparent"
+                    fillColor: "transparent"
+                    strokeStyle: ShapePath.DashLine
+                    dashPattern: [3, 2.5]
+                    joinStyle: ShapePath.RoundJoin
+                    capStyle: ShapePath.FlatCap
+                    PathPolyline { path: root.enabledPts }
+                }
                 // The total response: fill toward the 0 dB line, soft glow, line.
                 ShapePath {
                     strokeColor: "transparent"
@@ -302,12 +317,16 @@ Item {
         }
 
         // --- Nodes ----------------------------------------------------------
+        // One node per band, by count: every edit replaces the bands list,
+        // and a model of the list itself would rebuild the node being
+        // dragged under the pointer, ending the drag after one step.
         Repeater {
-            model: root.bands
+            model: root.bands.length
             delegate: Item {
                 id: node
-                required property var modelData
+                objectName: "node" + index
                 required property int index
+                readonly property var modelData: root.bands[index] || ({ frequency: 1000, gain: 0, q: 1, filter: 1, enabled: false })
                 readonly property bool sel: index === root.selected
                 readonly property bool gainful: Fmt.usesGain(modelData.filter)
                 readonly property bool lit: area.containsMouse || area.pressed
