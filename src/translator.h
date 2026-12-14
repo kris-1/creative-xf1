@@ -8,7 +8,9 @@
 #include <QTimer>
 #include <QTranslator>
 
-// Follows the language picked under Omarchy's Setup > Region > Language. Catalogs are
+// Follows the language picked under Omarchy's Setup > Region > Language and,
+// without that pick (other desktops), the system's (LANGUAGE, LC_MESSAGES,
+// LANG), taking the first of its languages there is a catalog for. Catalogs are
 // flat JSON objects from English source text to translation, one per Omarchy
 // language code (i18n/da.json, i18n/pt-BR.json), so QML keeps plain
 // qsTr("Save") and C++ keeps tr("Save"). A counted string,
@@ -20,6 +22,7 @@ class Translator : public QTranslator {
 
 public:
     explicit Translator(const QString &languageFile = {}, const QString &catalogDirectory = ":/i18n",
+                        const QStringList &systemLanguages = QLocale::system().uiLanguages(),
                         QObject *parent = nullptr);
     ~Translator() override;
 
@@ -29,6 +32,7 @@ public:
                       int n = -1) const override;
 
     static QString readLanguage(const QString &path);
+    static QString pickSystemLanguage(const QStringList &systemLanguages, const QString &catalogDirectory);
     static QString pluralCategory(const QString &language, long long count);
     static QLocale formatLocale(const QString &language);
 
@@ -40,6 +44,7 @@ private:
 
     QString m_languageFile;
     QString m_catalogDirectory;
+    QString m_systemLanguage;
     // A translation, and the language whose catalog it came from, so a
     // counted string falling back to English takes English plural rules.
     struct Entry {

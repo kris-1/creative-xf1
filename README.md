@@ -4,7 +4,8 @@ Controls the DSP of a Creative XF1 speaker from the Omarchy desktop: the 10-band
 parametric equalizer with a live frequency-response graph, presets, volume and
 mute, and the speaker's desktop mode. It follows the Omarchy theme (light or
 dark), its rounding and its language, and works over USB or Bluetooth. On other
-desktops it runs too, with a dark palette of its own.
+desktops it runs too, with a dark palette of its own and the system language
+(English, Polish or Danish; anything else falls back to English).
 
 ![The equalizer with the "Warm" preset, band 6 selected](docs/img/screenshot.png)
 

@@ -10,10 +10,12 @@
 #include <QLocale>
 #include <QRegularExpression>
 
-Translator::Translator(const QString &languageFile, const QString &catalogDirectory, QObject *parent)
+Translator::Translator(const QString &languageFile, const QString &catalogDirectory,
+                       const QStringList &systemLanguages, QObject *parent)
     : QTranslator(parent),
       m_languageFile(languageFile.isEmpty() ? QDir::homePath() + "/.config/omarchy/language" : languageFile),
-      m_catalogDirectory(catalogDirectory) {
+      m_catalogDirectory(catalogDirectory),
+      m_systemLanguage(pickSystemLanguage(systemLanguages, catalogDirectory)) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -40,14 +42,35 @@ Translator::~Translator() {
         QCoreApplication::removeTranslator(this);
 }
 
-// One registry code on the first line; anything else, or no file, is English.
+// One registry code on the first line; anything else, or no file, is empty.
 QString Translator::readLanguage(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
-        return "en";
+        return {};
     const QString code = QString::fromUtf8(file.readLine()).trimmed();
     static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
-    return valid.match(code).hasMatch() ? code : "en";
+    return valid.match(code).hasMatch() ? code : QString();
+}
+
+// The first of the system's languages, in its order of preference, that a
+// catalog covers, as the regional code when there is a regional catalog
+// (pt-BR) and as the base code otherwise (pl-PL is pl); none is English.
+QString Translator::pickSystemLanguage(const QStringList &systemLanguages, const QString &catalogDirectory) {
+    auto has = [&](const QString &code) { return QFileInfo::exists(catalogDirectory + "/" + code + ".json"); };
+    for (QString code : systemLanguages) {
+        code.replace('_', '-');
+        code = code.section('.', 0, 0).section('@', 0, 0);
+        const QString base = code.section('-', 0, 0).toLower();
+        const QString region = code.section('-', 1, 1);
+        const QString regional = region.isEmpty() ? base : base + "-" + region.toUpper();
+        if (base == "en")
+            return "en";
+        if (regional != base && has(regional))
+            return regional;
+        if (has(base))
+            return base;
+    }
+    return "en";
 }
 
 // CLDR cardinal plural categories for whole counts, for Omarchy's languages
@@ -129,7 +152,9 @@ void Translator::reload() {
         m_watcher.addPath(m_languageFile);
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
+    QString language = readLanguage(m_languageFile);
+    if (language.isEmpty())
+        language = m_systemLanguage;
     if (language == this->language())
         return;
 

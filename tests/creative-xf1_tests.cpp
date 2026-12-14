@@ -291,9 +291,37 @@ private slots:
 
     void translatorFallsBackToEnglish() {
         QTemporaryDir dir;
-        Translator translator(dir.path() + "/language", dir.path());
+        QVERIFY(write(dir.path() + "/pl.json", R"({"Save": "Zapisz"})"));
+        // No Omarchy pick, and no catalog for any system language.
+        Translator translator(dir.path() + "/language", dir.path(), {"fr-FR", "de"});
         QCOMPARE(translator.language(), QString("en"));
         QVERIFY(translator.translate("Main", "Save").isNull());
+    }
+
+    void translatorFollowsTheSystemLanguage() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/pl.json", R"({"Save": "Zapisz"})"));
+        QVERIFY(write(dir.path() + "/pt.json", R"({"Save": "Guardar"})"));
+        QVERIFY(write(dir.path() + "/pt-BR.json", R"({"Save": "Salvar"})"));
+        // The first system language with a catalog wins, regional over base.
+        QCOMPARE(Translator::pickSystemLanguage({"fr-FR", "pl-PL", "pt"}, dir.path()), QString("pl"));
+        QCOMPARE(Translator::pickSystemLanguage({"pt_BR.UTF-8"}, dir.path()), QString("pt-BR"));
+        QCOMPARE(Translator::pickSystemLanguage({"pt-PT"}, dir.path()), QString("pt"));
+        QCOMPARE(Translator::pickSystemLanguage({"en-US", "pl-PL"}, dir.path()), QString("en"));
+        QCOMPARE(Translator::pickSystemLanguage({}, dir.path()), QString("en"));
+
+        Translator translator(dir.path() + "/language", dir.path(), {"pl-PL"});
+        QCOMPARE(translator.language(), QString("pl"));
+        QCOMPARE(translator.translate("Main", "Save"), QString("Zapisz"));
+    }
+
+    void omarchyLanguageWinsOverTheSystem() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/pl.json", R"({"Save": "Zapisz"})"));
+        QVERIFY(write(dir.path() + "/da.json", R"({"Save": "Gem"})"));
+        QVERIFY(write(dir.path() + "/language", "da\n"));
+        Translator translator(dir.path() + "/language", dir.path(), {"pl-PL"});
+        QCOMPARE(translator.translate("Main", "Save"), QString("Gem"));
     }
 
     void translatorFollowsTheLanguageFile() {
