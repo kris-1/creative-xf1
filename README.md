@@ -11,8 +11,17 @@ desktops it runs too, with a dark palette of its own and the system language
 
 ## Install
 
-- Arch Linux (AUR): `yay -S creative-xf1` (release) or `yay -S creative-xf1-git`
-  (latest commit). The package installs the udev rule for USB access.
+- Arch Linux: build the package from the recipe in this repository; it installs
+  the udev rule for USB access.
+
+  ```sh
+  git clone https://github.com/kris-1/creative-xf1
+  cd creative-xf1/packaging/aur/creative-xf1 && makepkg -si
+  ```
+
+  (`packaging/aur/creative-xf1-git` builds the latest commit instead.) The AUR
+  packages `creative-xf1` and `creative-xf1-git` will follow once AUR account
+  registration reopens.
 - From source: see *Building* below.
 
 ## Using it
