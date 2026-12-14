@@ -1,0 +1,167 @@
+// A manual check against a real XF1 over USB, never run by ctest: it writes
+// to the speaker (mute, desktop mode, volume, EQ on/off, one band, presets),
+// verifies each write by reconnecting and reading the state back, and puts
+// everything back as it found it. Build with -DXF1_HARDWARE_CHECK=ON and run
+// ./build/hardware_check with the speaker on the USB cable.
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QTimer>
+#include <cstdio>
+#include <functional>
+
+#include "backend.h"
+
+namespace {
+
+int failures = 0;
+
+void wait(int ms) {
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+bool waitFor(const std::function<bool()> &done, int ms) {
+    QElapsedTimer t;
+    t.start();
+    while (!done()) {
+        if (t.elapsed() > ms) return false;
+        wait(20);
+    }
+    return true;
+}
+
+void check(bool ok, const QString &what) {
+    std::printf("%s  %s\n", ok ? "ok  " : "FAIL", qPrintable(what));
+    std::fflush(stdout);
+    if (!ok) ++failures;
+}
+
+// Reconnects, so every value comes from a fresh read of the speaker rather
+// than from the backend's optimistic copy.
+bool reread(Backend &b) {
+    waitFor([&] { return !b.syncing(); }, 5000);
+    wait(300);
+    b.disconnectDevice();
+    b.connectDevice();
+    const bool ok = waitFor([&] { return b.state() == "connected"; }, 10000);
+    if (!ok) std::printf("      state %s problem %s %s\n", qPrintable(b.state()), qPrintable(b.problem()), qPrintable(b.problemDetail()));
+    return ok;
+}
+
+QString bandsText(const QVariantList &bands) {
+    QStringList out;
+    for (const QVariant &v : bands) {
+        const QVariantMap m = v.toMap();
+        out << QString("%1:%2Hz/%3dB/q%4/f%5/%6")
+                   .arg(m["index"].toInt()).arg(m["frequency"].toDouble()).arg(m["gain"].toDouble())
+                   .arg(m["q"].toDouble()).arg(m["filter"].toInt()).arg(m["enabled"].toBool() ? "on" : "off");
+    }
+    return out.join(' ');
+}
+
+QString presetIdByName(Backend &b, const QString &name) {
+    for (const QVariant &v : b.presets())
+        if (v.toMap()["name"].toString() == name) return v.toMap()["id"].toString();
+    return {};
+}
+
+}  // namespace
+
+int main(int argc, char *argv[]) {
+    QCoreApplication app(argc, argv);
+    app.setApplicationName("creative-xf1");
+
+    Backend::Options o;
+    o.autoConnect = false;
+    o.watchDevices = false;
+    Backend b(o);
+    b.setPreferredTransport("usb");
+    b.connectDevice();
+    if (!waitFor([&] { return b.state() == "connected"; }, 10000)) {
+        std::printf("not connected: %s %s\n", qPrintable(b.problem()), qPrintable(b.problemDetail()));
+        return 2;
+    }
+
+    // What the speaker had before: restored at the end.
+    const bool muted0 = b.muted();
+    const int volume0 = b.volume(), mode0 = b.desktopMode();
+    const bool peq0 = b.peqEnabled();
+    const QString preset0 = b.presetName(), presetId0 = b.presetId(), bands0 = bandsText(b.bands());
+    const double preamp0 = b.preamp();
+    std::printf("start: serial %s source %d volume %d/%d muted %d mode %d peq %d preset %s (%s) preamp %g\n  %s\n",
+                qPrintable(b.serial()), b.source(), volume0, b.volumeMax(), muted0, mode0, peq0,
+                qPrintable(preset0), qPrintable(presetId0), preamp0, qPrintable(bands0));
+    std::printf("presets loaded: %d\n", int(b.presets().size()));
+
+    // 1. Mute and back.
+    b.setMuted(!muted0);
+    check(reread(b) && b.muted() == !muted0, "mute toggled");
+    b.setMuted(muted0);
+    check(reread(b) && b.muted() == muted0, "mute restored");
+
+    // 2. Volume one step down and back.
+    b.setVolume(volume0 - 1);
+    check(reread(b) && b.volume() == volume0 - 1, QString("volume %1 -> %2").arg(volume0).arg(volume0 - 1));
+    b.setVolume(volume0);
+    check(reread(b) && b.volume() == volume0, "volume restored");
+
+    // 3. Desktop mode to another value and back.
+    const int other = mode0 == 2 ? 4 : 2;
+    b.setDesktopMode(other);
+    check(reread(b) && b.desktopMode() == other, QString("desktop mode %1 -> %2").arg(mode0).arg(other));
+    b.setDesktopMode(mode0);
+    check(reread(b) && b.desktopMode() == mode0, "desktop mode restored");
+
+    // 4. EQ off and on.
+    b.setPeqEnabled(!peq0);
+    check(reread(b) && b.peqEnabled() == !peq0, "EQ toggled");
+    b.setPeqEnabled(peq0);
+    check(reread(b) && b.peqEnabled() == peq0, "EQ restored");
+
+    // 5. One band +1 dB, as a drag would (several edits, one write).
+    {
+        const QVariantMap band = b.bands().at(4).toMap();
+        const double g = band["gain"].toDouble();
+        for (int i = 1; i <= 5; ++i)
+            b.setBand(4, band["frequency"].toDouble(), g + 0.2 * i, band["q"].toDouble(), band["filter"].toInt(), band["enabled"].toBool());
+        const bool ok = reread(b);
+        const double now = b.bands().at(4).toMap()["gain"].toDouble();
+        check(ok && qAbs(now - (g + 1.0)) < 0.01 && b.presetName() == "Custom",
+              QString("band 5 gain %1 -> %2, preset %3").arg(g).arg(now).arg(b.presetName()));
+    }
+
+    // 6. A 10-band preset.
+    {
+        const QString id = presetIdByName(b, "Music");
+        b.applyPreset(id);
+        const bool ok = reread(b);
+        check(ok && b.presetName() == "Music" && b.presetId() == id, QString("preset Music: %1 (%2)").arg(b.presetName(), b.presetId()));
+        std::printf("  %s\n", qPrintable(bandsText(b.bands())));
+    }
+
+    // 7. A 4-band preset: the other six bands go as disabled 0 dB.
+    {
+        const QString id = presetIdByName(b, "Bass Boost");
+        b.applyPreset(id);
+        const bool ok = reread(b);
+        check(ok && b.presetName() == "Bass Boost" && b.presetId() == id, QString("preset Bass Boost (4 bands): %1 (%2), %3 bands")
+                  .arg(b.presetName(), b.presetId()).arg(b.bands().size()));
+        std::printf("  %s\n", qPrintable(bandsText(b.bands())));
+    }
+
+    // 8. Back to the preset the speaker started with.
+    if (presetId0 != "00000000-0000-0000-0000-000000000000") {
+        b.applyPreset(presetId0);
+    }
+    const bool ok = reread(b);
+    check(ok && b.presetName() == preset0 && bandsText(b.bands()) == bands0 && qAbs(b.preamp() - preamp0) < 0.01,
+          QString("restored preset %1, bands identical").arg(b.presetName()));
+    check(b.muted() == muted0 && b.volume() == volume0 && b.desktopMode() == mode0 && b.peqEnabled() == peq0,
+          "mute, volume, desktop mode and EQ as at the start");
+
+    std::printf("%s (%d failed)\n", failures ? "FAILED" : "PASSED", failures);
+    return failures ? 1 : 0;
+}

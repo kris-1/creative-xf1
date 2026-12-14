@@ -49,3 +49,11 @@ install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/creative-xf1
 # A package installs the udev rule under /usr/lib/udev/rules.d, so the
 # logged-in user can open the speaker's hidraw node without root.
 install(FILES share/70-creative-xf1.rules DESTINATION lib/udev/rules.d)
+
+# A manual check that writes to a real speaker over USB and restores it; off by
+# default and never registered with ctest.
+option(XF1_HARDWARE_CHECK "Build the hardware check that writes to a real XF1" OFF)
+if(XF1_HARDWARE_CHECK)
+  add_executable(hardware_check tests/hardware_check.cpp)
+  target_link_libraries(hardware_check PRIVATE creative-xf1_core)
+endif()
