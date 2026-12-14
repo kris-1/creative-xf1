@@ -14,6 +14,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "simulatedtransport.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -162,6 +163,18 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
 }
 
 
+// The backend for a window test never reaches for real hardware: with a
+// speaker it talks to the simulated XF1, without one it stays idle, and it
+// reads presets from an empty temp folder rather than the user's.
+Backend::Options testOptions(bool speaker, const QString &presetDirectory) {
+    Backend::Options o;
+    o.presetDirectory = presetDirectory;
+    o.autoConnect = speaker;
+    o.watchDevices = false;
+    o.transportFactory = [](const QString &, QObject *parent) -> Transport * { return new SimulatedTransport(parent); };
+    return o;
+}
+
 // The real window with temp language and theme files, so a test never
 // depends on the desktop's; collects every QML warning the engine reports.
 struct Window {
@@ -173,8 +186,9 @@ struct Window {
     QStringList warnings;
     QQuickWindow *window = nullptr;
 
-    explicit Window(QObject *context, const QByteArray &language = "en\n")
-        : translator((write(dir.path() + "/language", language), dir.path() + "/language")), theme(dir.path()) {
+    explicit Window(QObject *context, const QByteArray &language = "en\n", bool speaker = true)
+        : translator((write(dir.path() + "/language", language), dir.path() + "/language")), theme(dir.path()),
+          backend(testOptions(speaker, dir.path() + "/presets")) {
         QCoreApplication::installTranslator(&translator);
         QObject::connect(&engine, &QQmlEngine::warnings, context, [this](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
@@ -394,10 +408,9 @@ private slots:
     // Loads the real window against the stub Backend (in demo mode it reports
     // "connected"), with a temp English language and the default theme.
     void windowLoadsAndAnswersTheKeyboard() {
-        qputenv("CREATIVE_XF1_DEMO", "1");
         Window w(this);
         auto *window = w.window;
-        QCOMPARE(w.backend.state(), QString("connected"));
+        QTRY_COMPARE(w.backend.state(), QString("connected"));
 
         // The connect card gives way to the interface.
         QTRY_VERIFY(!item(window->contentItem(), "connectCard")->isVisible());
@@ -448,7 +461,6 @@ private slots:
     }
 
     void windowFollowsTheLanguage() {
-        qputenv("CREATIVE_XF1_DEMO", "1");
         Window w(this, "pl\n");
         QTRY_COMPARE(item(w.window->contentItem(), "presetPanel")->isVisible(), true);
         QVERIFY(w.translator.translate("Main", "Connect", nullptr, -1) == QString("Połącz"));
@@ -456,8 +468,7 @@ private slots:
     }
 
     void withoutASpeakerTheConnectCardShows() {
-        qunsetenv("CREATIVE_XF1_DEMO");
-        Window w(this);
+        Window w(this, "en\n", false);
         QVERIFY(w.backend.state() != "connected");
         auto *card = item(w.window->contentItem(), "connectCard");
         QVERIFY(card);

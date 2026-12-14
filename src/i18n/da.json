@@ -77,5 +77,6 @@
   "Turn the equalizer off to compare (Space)": "Slå equalizeren fra for at sammenligne (mellemrum)",
   "Unmute (M)": "Slå lyd til (M)",
   "Volume up / down": "Lydstyrke op / ned",
-  "Window": "Vindue"
+  "Window": "Vindue",
+  "An independent project, not affiliated with Creative Technology Ltd. It only changes the equalizer, volume, mute and desktop mode, never the firmware.": "Et uafhængigt projekt uden tilknytning til Creative Technology Ltd. Det ændrer kun equalizer, lydstyrke, lydløs og skrivebordstilstand, aldrig firmwaren."
 }

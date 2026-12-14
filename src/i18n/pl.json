@@ -79,5 +79,6 @@
   "Turn the equalizer off to compare (Space)": "Wyłącz korektor, aby porównać (spacja)",
   "Unmute (M)": "Włącz dźwięk (M)",
   "Volume up / down": "Głośniej / ciszej",
-  "Window": "Okno"
+  "Window": "Okno",
+  "An independent project, not affiliated with Creative Technology Ltd. It only changes the equalizer, volume, mute and desktop mode, never the firmware.": "Niezależny projekt, niezwiązany z Creative Technology Ltd. Zmienia tylko korektor, głośność, wyciszenie i tryb biurka, nigdy firmware."
 }

@@ -11,8 +11,9 @@ dark), its rounding and its language, and works over USB or Bluetooth.
   The mouse wheel over a node changes its Q; a double click resets its gain.
 - The band cards under the graph select a band; the inspector below them has
   exact fields for frequency, gain and Q, the filter type, and the preamp.
-- Presets are JSON files. The folder is shown in the presets panel when it is
-  empty; drop files there and press "Reload presets".
+- Presets are JSON files in `~/.local/share/creative-xf1/presets/` (the panel
+  shows the folder when it is empty); drop files there and press "Reload
+  presets". See *Presets* below.
 - If the speaker can't be opened over USB, the window says so; see below.
 
 ## Shortcuts
@@ -33,16 +34,36 @@ dark), its rounding and its language, and works over USB or Bluetooth.
 | `?` | Show or hide the shortcuts |
 | `Q` | Quit |
 
+## Presets
+
+The app ships no presets of its own. It reads PEQ presets in the format of
+Creative's official app (one JSON file per preset, with `Id`, `DisplayName`,
+`Category`, `Order` and `Settings[0].PreAmp`/`Bands`). If you have the Android
+app's APK, its presets are under
+`assets/flutter_assets/assets/eqpreset/generalPEQ/` inside it:
+
+```sh
+mkdir -p ~/.local/share/creative-xf1/presets
+unzip -j -o your.apk 'assets/flutter_assets/assets/eqpreset/generalPEQ/*.json' \
+  -d ~/.local/share/creative-xf1/presets
+```
+
+You can also write your own files in the same format.
+
 ## USB permission
 
 Over USB the speaker appears as a `hidraw` device that a normal user may not
-open. Install a udev rule once, then replug the cable:
+open. A package installs `share/70-creative-xf1.rules` for you; from a source
+build, install it once and replug the cable:
 
 ```sh
-echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="041e", ATTRS{idProduct}=="32b9", TAG+="uaccess"' \
-  | sudo tee /etc/udev/rules.d/70-creative-xf1.rules
+sudo install -m 644 share/70-creative-xf1.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger
 ```
+
+Over Bluetooth no setup is needed: the app finds the speaker's BLE endpoint
+through BlueZ. The speaker accepts one BLE client at a time, so close the phone
+app first.
 
 ## Building
 
@@ -54,3 +75,17 @@ cmake --install build --prefix ~/.local   # adds it to the app launcher
 
 Needs Qt 6 (base, declarative with Quick Controls and Shapes, svg), CMake, and a
 C++17 compiler.
+
+## What it sends to the speaker
+
+Only reads, and these writes: the equalizer bands and on/off, volume, mute, and
+the desktop mode. Everything else is refused in code before it reaches the
+speaker: there is no firmware update, factory reset, power or OTA command, and
+the Bluetooth firmware-update service is never touched.
+
+## Disclaimer
+
+An independent community project, not affiliated with, authorized or endorsed
+by Creative Technology Ltd. Creative and XF1 are trademarks of their owners.
+The control protocol was worked out by observing the author's own speaker, for
+interoperability. Use at your own risk.

@@ -84,16 +84,25 @@ Item {
         duration: 250
         easing.type: Easing.OutCubic
     }
+    // The total and the band curves can arrive separately (the total first,
+    // while the bands are still being read), so each one eases only from a
+    // curve of its own length, and the end of the animation lands exactly
+    // on the targets: a NaN from a missing point would otherwise stick.
+    function lerp(from, to, t) {
+        if (from.length !== to.length) return to
+        const out = new Array(to.length)
+        for (let i = 0; i < to.length; ++i)
+            out[i] = from[i] + (to[i] - from[i]) * t
+        return out
+    }
     onBlendChanged: {
-        if (!anim.running && blend === 1) return
-        const n = toCurve.length
-        const c = new Array(n), b = new Array(n)
-        for (let i = 0; i < n; ++i) {
-            c[i] = fromCurve[i] + (toCurve[i] - fromCurve[i]) * blend
-            b[i] = fromBand[i] + (toBand[i] - fromBand[i]) * blend
+        if (blend >= 1) {
+            shownCurve = toCurve
+            shownBand = toBand
+            return
         }
-        shownCurve = c
-        shownBand = b
+        shownCurve = lerp(fromCurve, toCurve, blend)
+        shownBand = lerp(fromBand, toBand, blend)
     }
 
     function polyline(values, w, h, close) {

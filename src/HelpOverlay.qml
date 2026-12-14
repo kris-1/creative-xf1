@@ -71,6 +71,15 @@ Popup {
                 }
             }
         }
+
+        Label {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            wrapMode: Text.Wrap
+            text: qsTr("An independent project, not affiliated with Creative Technology Ltd. It only changes the equalizer, volume, mute and desktop mode, never the firmware.")
+            font.pixelSize: 11
+            opacity: 0.6
+        }
     }
 
     Component {

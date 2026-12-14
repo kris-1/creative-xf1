@@ -77,5 +77,6 @@
   "Turn the equalizer off to compare (Space)": "Turn the equalizer off to compare (Space)",
   "Unmute (M)": "Unmute (M)",
   "Volume up / down": "Volume up / down",
-  "Window": "Window"
+  "Window": "Window",
+  "An independent project, not affiliated with Creative Technology Ltd. It only changes the equalizer, volume, mute and desktop mode, never the firmware.": "An independent project, not affiliated with Creative Technology Ltd. It only changes the equalizer, volume, mute and desktop mode, never the firmware."
 }

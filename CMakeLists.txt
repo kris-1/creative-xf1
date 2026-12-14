@@ -46,3 +46,6 @@ install(TARGETS creative-xf1 RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/creative-xf1.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/creative-xf1.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/creative-xf1)
+# A package installs the udev rule under /usr/lib/udev/rules.d, so the
+# logged-in user can open the speaker's hidraw node without root.
+install(FILES share/70-creative-xf1.rules DESTINATION lib/udev/rules.d)
