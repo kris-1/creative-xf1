@@ -1,3 +1,4 @@
+#include <functional>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -612,6 +613,39 @@ private slots:
             QTest::keyClick(window, key);
             QTRY_VERIFY2(!window->property("typing").toBool(), key == Qt::Key_Return ? "search Enter" : "search Escape");
         }
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    // A click on a preset's name applies it.
+    void clickingAPresetAppliesIt() {
+        Window w(this);
+        auto *window = w.window;
+        QTRY_COMPARE(w.backend.state(), QString("connected"));
+        // The bundled presets, as a user would have copied them.
+        const QDir bundled(QFileInfo(QFINDTESTDATA("../presets/Flat.json")).absolutePath());
+        QVERIFY(QDir().mkpath(w.dir.path() + "/presets"));
+        for (const QString &f : bundled.entryList({"*.json"}))
+            QVERIFY(QFile::copy(bundled.filePath(f), w.dir.path() + "/presets/" + f));
+        w.backend.reloadPresets();
+        QTRY_VERIFY(!w.backend.presets().isEmpty());
+        QVERIFY(QQuickTest::qWaitForPolish(window));
+        QString target;
+        for (const QVariant &v : w.backend.presets()) {
+            const QVariantMap p = v.toMap();
+            if (p["name"].toString() != w.backend.presetName() && p["bandCount"].toInt() > 0) { target = p["name"].toString(); break; }
+        }
+        QVERIFY(!target.isEmpty());
+        QQuickItem *row = nullptr;
+        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *from) -> QQuickItem * {
+            for (auto *c : from->childItems()) {
+                if (c->isVisible() && c->property("pid").isValid() && c->property("name").toString() == target) return c;
+                if (auto *f = find(c)) return f;
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY((row = find(window->contentItem())));
+        QTest::mouseClick(window, Qt::LeftButton, {}, row->mapToScene(QPointF(40, row->height() / 2)).toPoint());
+        QTRY_COMPARE(w.backend.presetName(), target);
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
