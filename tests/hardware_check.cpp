@@ -2,7 +2,7 @@
 // to the speaker (mute, desktop mode, volume, EQ on/off, one band, presets),
 // verifies each write by reconnecting and reading the state back, and puts
 // everything back as it found it. Build with -DXF1_HARDWARE_CHECK=ON and run
-// ./build/hardware_check with the speaker on the USB cable.
+// ./build/hardware_check [usb|ble] [read] (USB by default; read = no writes).
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -39,6 +39,9 @@ void check(bool ok, const QString &what) {
     if (!ok) ++failures;
 }
 
+// A BLE connection can take a scan and a GATT discovery, so it gets longer.
+int connectTimeout = 10000;
+
 // Reconnects, so every value comes from a fresh read of the speaker rather
 // than from the backend's optimistic copy.
 bool reread(Backend &b) {
@@ -46,7 +49,7 @@ bool reread(Backend &b) {
     wait(300);
     b.disconnectDevice();
     b.connectDevice();
-    const bool ok = waitFor([&] { return b.state() == "connected"; }, 10000);
+    const bool ok = waitFor([&] { return b.state() == "connected"; }, connectTimeout);
     if (!ok) std::printf("      state %s problem %s %s\n", qPrintable(b.state()), qPrintable(b.problem()), qPrintable(b.problemDetail()));
     return ok;
 }
@@ -78,9 +81,15 @@ int main(int argc, char *argv[]) {
     o.autoConnect = false;
     o.watchDevices = false;
     Backend b(o);
-    b.setPreferredTransport("usb");
+    const QString transport = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("usb");
+    if (transport != "usb" && transport != "ble") {
+        std::printf("usage: hardware_check [usb|ble]\n");
+        return 2;
+    }
+    if (transport == "ble") connectTimeout = 40000;
+    b.setPreferredTransport(transport);
     b.connectDevice();
-    if (!waitFor([&] { return b.state() == "connected"; }, 10000)) {
+    if (!waitFor([&] { return b.state() == "connected"; }, connectTimeout)) {
         std::printf("not connected: %s %s\n", qPrintable(b.problem()), qPrintable(b.problemDetail()));
         return 2;
     }
@@ -91,10 +100,13 @@ int main(int argc, char *argv[]) {
     const bool peq0 = b.peqEnabled();
     const QString preset0 = b.presetName(), presetId0 = b.presetId(), bands0 = bandsText(b.bands());
     const double preamp0 = b.preamp();
+    std::printf("transport: %s\n", qPrintable(b.transport()));
     std::printf("start: serial %s source %d volume %d/%d muted %d mode %d peq %d preset %s (%s) preamp %g\n  %s\n",
                 qPrintable(b.serial()), b.source(), volume0, b.volumeMax(), muted0, mode0, peq0,
                 qPrintable(preset0), qPrintable(presetId0), preamp0, qPrintable(bands0));
     std::printf("presets loaded: %d\n", int(b.presets().size()));
+    // "read" as the second argument stops here: connect and read, no writes.
+    if (argc > 2 && qstrcmp(argv[2], "read") == 0) return 0;
 
     // 1. Mute and back.
     b.setMuted(!muted0);
