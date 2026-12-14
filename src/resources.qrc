@@ -1,8 +1,23 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file alias="HeaderBar.qml">HeaderBar.qml</file>
+        <file alias="EqGraph.qml">EqGraph.qml</file>
+        <file alias="BandStrip.qml">BandStrip.qml</file>
+        <file alias="BandInspector.qml">BandInspector.qml</file>
+        <file alias="PresetPanel.qml">PresetPanel.qml</file>
+        <file alias="ConnectCard.qml">ConnectCard.qml</file>
+        <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
+        <file alias="SegmentedControl.qml">SegmentedControl.qml</file>
+        <file alias="IconButton.qml">IconButton.qml</file>
+        <file alias="SpeakerIcon.qml">SpeakerIcon.qml</file>
+        <file alias="FilterGlyph.qml">FilterGlyph.qml</file>
+        <file alias="XfSlider.qml">XfSlider.qml</file>
+        <file alias="ValueField.qml">ValueField.qml</file>
+        <file alias="format.js">format.js</file>
         <file alias="creative-xf1.svg">../share/creative-xf1.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
+        <file alias="i18n/pl.json">i18n/pl.json</file>
     </qresource>
 </RCC>

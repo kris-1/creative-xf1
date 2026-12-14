@@ -1,9 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Creative XF1 for Linux
-Comment=One line on what it does
-Exec=creative-xf1 %f
+Comment=Equalizer, presets and volume for the Creative XF1 speaker
+Comment[pl]=Korektor, presety i głośność dla głośnika Creative XF1
+Comment[da]=Equalizer, forudindstillinger og lydstyrke til Creative XF1-højttaleren
+Exec=creative-xf1
 Icon=creative-xf1
 Terminal=false
-Categories=Utility;
+Categories=AudioVideo;Audio;Mixer;
+Keywords=equalizer;eq;speaker;creative;xf1;dsp;
 StartupWMClass=creative-xf1

@@ -161,6 +161,41 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
     return found;
 }
 
+
+// The real window with temp language and theme files, so a test never
+// depends on the desktop's; collects every QML warning the engine reports.
+struct Window {
+    QTemporaryDir dir;
+    Translator translator;
+    Theme theme;
+    Backend backend;
+    QQmlApplicationEngine engine;
+    QStringList warnings;
+    QQuickWindow *window = nullptr;
+
+    explicit Window(QObject *context, const QByteArray &language = "en\n")
+        : translator((write(dir.path() + "/language", language), dir.path() + "/language")), theme(dir.path()) {
+        QCoreApplication::installTranslator(&translator);
+        QObject::connect(&engine, &QQmlEngine::warnings, context, [this](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        if (engine.rootObjects().isEmpty())
+            return;
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        if (!window)
+            return;
+        static_cast<void>(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        static_cast<void>(QTest::qWaitForWindowActive(window));
+    }
+    ~Window() { QCoreApplication::removeTranslator(&translator); }
+};
+
 } // namespace
 
 class CreativeXf1ForLinuxTests : public QObject {
@@ -168,12 +203,6 @@ class CreativeXf1ForLinuxTests : public QObject {
 
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
-
-    void primaryActionCounts() {
-        Backend backend;
-        backend.primaryAction();
-        QCOMPARE(backend.count(), 1);
-    }
 
     void themeFallsBack() {
         QTemporaryDir dir;
@@ -362,54 +391,85 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    // Loads the real window against the stub Backend (in demo mode it reports
+    // "connected"), with a temp English language and the default theme.
     void windowLoadsAndAnswersTheKeyboard() {
-        // A temp language and theme, so the test never depends on the desktop's.
-        QTemporaryDir dir;
-        Translator translator(dir.path() + "/language");
-        QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
-        Backend backend;
+        qputenv("CREATIVE_XF1_DEMO", "1");
+        Window w(this);
+        auto *window = w.window;
+        QCOMPARE(w.backend.state(), QString("connected"));
 
-        QQmlApplicationEngine engine;
-        QStringList warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
-            for (const auto &error : errors)
-                warnings << error.toString();
-        });
-        engine.rootContext()->setContextProperty("translator", &translator);
-        engine.rootContext()->setContextProperty("theme", &theme);
-        engine.rootContext()->setContextProperty("backend", &backend);
-        engine.load(QUrl("qrc:/Main.qml"));
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        QVERIFY(window);
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        window->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(window));
+        // The connect card gives way to the interface.
+        QTRY_VERIFY(!item(window->contentItem(), "connectCard")->isVisible());
+        QVERIFY(item(window->contentItem(), "graph")->isVisible());
 
-        auto *count = item(window->contentItem(), "count");
-        QVERIFY(count);
+        // Key 3 selects band 3, and Up raises its gain by 0.5 dB.
+        const double before = w.backend.bands().at(2).toMap().value("gain").toDouble();
+        QTest::keyClick(window, Qt::Key_3);
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_COMPARE(w.backend.bands().at(2).toMap().value("gain").toDouble(), before + 0.5);
+        // Only the selected band changed.
+        QCOMPARE(w.backend.bands().at(0).toMap().value("gain").toDouble(), 2.0);
+        QCOMPARE(window->property("selected").toInt(), 2);
+
+        // M toggles mute.
+        const bool muted = w.backend.muted();
+        QTest::keyClick(window, Qt::Key_M);
+        QCOMPARE(w.backend.muted(), !muted);
+        QTest::keyClick(window, Qt::Key_M);
+        QCOMPARE(w.backend.muted(), muted);
+
+        // D cycles the desktop mode 1 -> 2 -> 4 -> 1.
+        w.backend.setDesktopMode(4);
+        QTest::keyClick(window, Qt::Key_D);
+        QCOMPARE(w.backend.desktopMode(), 1);
+        QTest::keyClick(window, Qt::Key_D);
+        QCOMPARE(w.backend.desktopMode(), 2);
+        QTest::keyClick(window, Qt::Key_D);
+        QCOMPARE(w.backend.desktopMode(), 4);
+
+        // Space bypasses the equalizer and brings it back.
+        const bool peq = w.backend.peqEnabled();
         QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("1 press"));
+        QCOMPARE(w.backend.peqEnabled(), !peq);
         QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("2 presses"));
-        QCOMPARE(backend.count(), 2);
+        QCOMPARE(w.backend.peqEnabled(), peq);
 
-        // The caption reads on the accent: black on the fallback yellow.
-        auto *button = item(window->contentItem(), "countButton");
-        QVERIFY(button);
-        QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
-                 theme.accentForeground());
-
+        // ? opens the help, and Escape closes it. A Material popup animates
+        // out: `opened` drops at once, `visible` after.
         auto *help = window->findChild<QObject *>("help");
+        QVERIFY(help);
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());
-        // A Material popup animates out: `opened` drops at once, `visible` after.
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
 
-        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
-        QCoreApplication::removeTranslator(&translator);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void windowFollowsTheLanguage() {
+        qputenv("CREATIVE_XF1_DEMO", "1");
+        Window w(this, "pl\n");
+        QTRY_COMPARE(item(w.window->contentItem(), "presetPanel")->isVisible(), true);
+        QVERIFY(w.translator.translate("Main", "Connect", nullptr, -1) == QString("Połącz"));
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void withoutASpeakerTheConnectCardShows() {
+        qunsetenv("CREATIVE_XF1_DEMO");
+        Window w(this);
+        QVERIFY(w.backend.state() != "connected");
+        auto *card = item(w.window->contentItem(), "connectCard");
+        QVERIFY(card);
+        QTRY_VERIFY(card->isVisible());
+        QVERIFY(item(w.window->contentItem(), "connectButton"));
+        // The interface behind it is inert, so a band key does nothing.
+        const double before = w.backend.bands().isEmpty() ? 0 : w.backend.bands().at(2).toMap().value("gain").toDouble();
+        QTest::keyClick(w.window, Qt::Key_3);
+        QTest::keyClick(w.window, Qt::Key_Up);
+        if (!w.backend.bands().isEmpty())
+            QCOMPARE(w.backend.bands().at(2).toMap().value("gain").toDouble(), before);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 };
 
