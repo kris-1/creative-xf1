@@ -1,0 +1,24 @@
+pkgbase = creative-xf1-git
+	pkgdesc = Equalizer, presets, volume and desktop mode for the Creative XF1 speaker (USB and Bluetooth LE) - latest commit
+	pkgver = 0.1.0.r0.g0000000
+	pkgrel = 1
+	url = https://github.com/kris-1/creative-xf1
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	makedepends = cmake
+	makedepends = git
+	depends = qt6-base
+	depends = qt6-declarative
+	depends = qt6-svg
+	depends = hicolor-icon-theme
+	depends = gcc-libs
+	depends = glibc
+	optdepends = bluez: control over Bluetooth LE
+	optdepends = qt6-wayland: native Wayland window
+	provides = creative-xf1
+	conflicts = creative-xf1
+	source = creative-xf1::git+https://github.com/kris-1/creative-xf1.git
+	sha256sums = SKIP
+
+pkgname = creative-xf1-git
