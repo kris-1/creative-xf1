@@ -16,6 +16,6 @@ pkgbase = creative-xf1
 	optdepends = bluez: control over Bluetooth LE
 	optdepends = qt6-wayland: native Wayland window
 	source = creative-xf1-0.1.0.tar.gz::https://github.com/kris-1/creative-xf1/archive/refs/tags/v0.1.0.tar.gz
-	sha256sums = SKIP
+	sha256sums = da1797181beaff4743f9bcf7582e7891e022886564669a7694a960b24ee3cfc7
 
 pkgname = creative-xf1
