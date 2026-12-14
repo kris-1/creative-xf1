@@ -1,13 +1,50 @@
 # Creative XF1 for Linux
 
-Controls the DSP of a Creative XF1 speaker from the Omarchy desktop: the 10-band
-parametric equalizer with a live frequency-response graph, presets, volume and
-mute, and the speaker's desktop mode. It follows the Omarchy theme (light or
-dark), its rounding and its language, and works over USB or Bluetooth. On other
-desktops it runs too, with a dark palette of its own and the system language
-(English, Polish or Danish; anything else falls back to English).
+**Tune your Creative XF1 speaker from the Linux desktop — no phone needed.**
 
-![The equalizer with the "Warm" preset, band 6 selected](docs/img/screenshot.png)
+The XF1 hides a capable 10-band parametric equalizer behind a mobile app. This
+desktop app gives you the same control from your Linux desktop, over the USB
+cable or Bluetooth LE: shape the sound on a live frequency-response graph, keep
+your own presets, and switch the speaker's desktop mode, volume and mute. The
+equalizer is saved in the speaker itself, so it survives a power cycle and
+needs no app running in the background.
+
+![The equalizer with the "Warm" preset and the presets panel](docs/img/screenshot.png)
+
+## Features
+
+- **10-band parametric EQ** you shape by hand: drag the nodes on the graph,
+  scroll for Q, or type exact frequency, gain and Q per band. Peaking, low and
+  high shelf, low/band/all pass.
+- **Live response graph** that draws the sum of all bands and the selected
+  band's own contribution, so you see what every change does.
+- **Presets** as plain JSON files: your own, nine made-up starting points in
+  this repository, and the official factory ones if you extract them from
+  Creative's app yourself.
+- **Desktop mode, volume and mute**, with the volume of whichever input is
+  active (USB, Bluetooth, …); the app follows the changes the speaker
+  reports, such as a switched input, live.
+- **USB or Bluetooth LE**, picked automatically; no drivers, just a udev rule
+  for USB.
+- **Keyboard-friendly**: bands, gain, Q, volume, mute, desktop mode and preset
+  search all have shortcuts (press `?`).
+- **At home on Omarchy**: follows its theme (light or dark), rounding and
+  language live. Elsewhere it uses a dark palette of its own and the system
+  language (English, Polish or Danish; anything else falls back to English).
+- **Safe by design**: a fixed allowlist of confirmed commands; firmware, reset
+  and power commands are refused in code (see
+  [What it sends to the speaker](#what-it-sends-to-the-speaker)).
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![A custom curve drawn by hand, with band 9 selected](docs/img/custom-curve.png) | ![The light Catppuccin Latte theme](docs/img/light-theme.png) |
+| Your own curve: boosted lows, a dip at 1 kHz | Follows the Omarchy theme, light ones too |
+| ![The interface in Polish, Rosé Pine theme](docs/img/polish.png) | ![A narrow window with the presets panel hidden, Gruvbox theme](docs/img/compact.png) |
+| Translated (here Polish) | Fits a narrow window with the presets hidden |
+
+![The keyboard shortcuts overlay](docs/img/shortcuts.png)
 
 ## Install
 
