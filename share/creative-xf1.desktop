@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Creative XF1 for Linux
+Comment=One line on what it does
+Exec=creative-xf1 %f
+Icon=creative-xf1
+Terminal=false
+Categories=Utility;
+StartupWMClass=creative-xf1
