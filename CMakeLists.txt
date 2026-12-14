@@ -30,6 +30,9 @@ target_compile_definitions(creative-xf1 PRIVATE APP_VERSION="${PROJECT_VERSION}"
 enable_testing()
 add_executable(creative-xf1_tests tests/creative-xf1_tests.cpp src/resources.qrc)
 target_link_libraries(creative-xf1_tests PRIVATE creative-xf1_core Qt6::Test Qt6::QuickTest)
+# The source tree, for the tests that read the catalogs and bundled presets:
+# a packaged build remaps __FILE__, so QFINDTESTDATA cannot find them.
+target_compile_definitions(creative-xf1_tests PRIVATE SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME creative-xf1_tests COMMAND creative-xf1_tests)
 set_tests_properties(creative-xf1_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 

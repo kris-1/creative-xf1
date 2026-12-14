@@ -384,10 +384,11 @@ private slots:
         // en.json is what translators work from: every text the sources
         // translate is in it, as itself or, when counted, as its English
         // plural forms, and nothing else is.
-        const QString sources = QFileInfo(QFINDTESTDATA("../src/Main.qml")).absolutePath();
+        const QString sources = QStringLiteral(SOURCE_DIR "/src");
         QStringList problems;
         const QMap<QString, bool> used = translatables(sources, &problems);
         const QJsonObject english = readCatalog(sources + "/i18n/en.json");
+        QVERIFY(!english.isEmpty());
         for (auto it = used.begin(); it != used.end(); ++it) {
             const QJsonValue value = english.value(it.key());
             if (value.isUndefined())
@@ -408,8 +409,9 @@ private slots:
         // A catalog may lack a string (it shows in English meanwhile), but what
         // it has translates something in en.json, with the same placeholders,
         // and a counted string has every form its language uses.
-        const QString folder = QFileInfo(QFINDTESTDATA("../src/i18n/en.json")).absolutePath();
+        const QString folder = QStringLiteral(SOURCE_DIR "/src/i18n");
         const QJsonObject english = readCatalog(folder + "/en.json");
+        QVERIFY(!english.isEmpty());
         QStringList problems;
         for (const QFileInfo &file : QDir(folder).entryInfoList({"*.json"}, QDir::Files)) {
             const QString code = file.completeBaseName();
@@ -630,7 +632,8 @@ private slots:
         auto *window = w.window;
         QTRY_COMPARE(w.backend.state(), QString("connected"));
         // The bundled presets, as a user would have copied them.
-        const QDir bundled(QFileInfo(QFINDTESTDATA("../presets/Flat.json")).absolutePath());
+        const QDir bundled(QStringLiteral(SOURCE_DIR "/presets"));
+        QVERIFY(bundled.exists("Flat.json"));
         QVERIFY(QDir().mkpath(w.dir.path() + "/presets"));
         for (const QString &f : bundled.entryList({"*.json"}))
             QVERIFY(QFile::copy(bundled.filePath(f), w.dir.path() + "/presets/" + f));
