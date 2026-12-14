@@ -11,7 +11,7 @@ makedepends=('cmake')
 optdepends=('bluez: control over Bluetooth LE'
             'qt6-wayland: native Wayland window')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('da1797181beaff4743f9bcf7582e7891e022886564669a7694a960b24ee3cfc7')
+sha256sums=('7bba20ac9c68d8bedce7227cc5d276787851c8047d55715a95d541403bcc4aaf')
 
 build() {
   cmake -B build -S "$pkgname-$pkgver" \
